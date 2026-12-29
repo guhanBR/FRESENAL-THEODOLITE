@@ -4,6 +4,7 @@ import { Laser } from '../entities/Laser.js';
 import { Fog } from '../entities/Fog.js';
 import { HUD } from '../entities/HUD.js';
 import { TransitScope } from '../entities/TransitScope.js';
+import { Viaduct } from '../entities/Viaduct.js';
 import { CoastalEnvironment } from '../world/CoastalEnvironment.js';
 import { createDefaultLevels } from '../world/Level.js';
 import { clamp, normalizeAzimuth, radToDeg } from '../utils/angles.js';
@@ -21,6 +22,7 @@ export class PlayScene extends Scene {
     this.fog = new Fog();
     this.hud = new HUD();
     this.scope = new TransitScope();
+    this.viaduct = new Viaduct();
 
     this.selectedBeaconIndex = 0;
     this.feedbackRipples = [];
@@ -202,6 +204,7 @@ export class PlayScene extends Scene {
     }
 
     this.feedbackRipples = [];
+    this.viaduct.reset();
     this.hud.showBanner(`${this.level.name}`, 2.2);
     this.game.events.emit('level:loaded', {
       index: this.levelIndex,
@@ -218,6 +221,7 @@ export class PlayScene extends Scene {
     this.laser.active = true;
     this.selectedBeaconIndex = 0;
     if (this.level.beacons[0]) this.level.beacons[0].selected = true;
+    this.viaduct.reset();
     this.hud.showBanner('Level Reset', 1.4);
   }
 
@@ -261,9 +265,11 @@ export class PlayScene extends Scene {
         theodolite.maxRange,
         bounds,
         obstacles,
-        beacons
+        beacons,
+        theodolite.elevation
       );
     } else {
+      this.laser.state = 'standby';
       this.laser.length = 0;
       this.laser.hitBeaconId = null;
     }
@@ -275,6 +281,11 @@ export class PlayScene extends Scene {
       const activated = beacon.update(dt, hit, elevOk);
       if (activated) {
         newlyActivated = true;
+        this.viaduct.addSpan(
+          { x: theodolite.x, y: theodolite.y },
+          { x: beacon.x, y: beacon.y },
+          beacon.id
+        );
         this._addRipple(beacon.x, beacon.y, '#22c55e', 58);
         this.game.events.emit('beacon:activated', { id: beacon.id });
       }
@@ -282,7 +293,7 @@ export class PlayScene extends Scene {
 
     if (newlyActivated && this.level.isComplete() && !this.level.completed) {
       this.level.completed = true;
-      this.hud.showBanner('All Beacons Aligned! Press N for next sector', 4.0);
+      this.hud.showBanner('All Beacons Aligned & Viaduct Complete! Press N', 4.0);
       this.game.events.emit('level:complete', { name: this.level.name });
     }
 
@@ -296,6 +307,7 @@ export class PlayScene extends Scene {
       }
     }
 
+    this.viaduct.update(dt);
     this.environment.update(dt);
     this.fog.update(dt);
     this.hud.update(dt);
@@ -322,6 +334,9 @@ export class PlayScene extends Scene {
       ctx.setLineDash([]);
       ctx.restore();
     }
+
+    // Established stable laser viaducts across chasms
+    this.viaduct.render(ctx);
 
     for (const beacon of beacons) {
       beacon.render(ctx);
@@ -384,8 +399,10 @@ export class PlayScene extends Scene {
       beaconsTotal: beacons.length,
       paused: this.game.paused,
       laserActive: this.laser.active,
+      laserState: this.laser.state,
       laserLength: this.laser.length,
       laserHit: this.laser.hitBeaconId,
+      viaductCount: this.viaduct.getCount(),
       selectedBeaconId: selectedBeacon ? selectedBeacon.id : null,
       carrying: theodolite.carrying,
     });

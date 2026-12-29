@@ -29,8 +29,10 @@ export class HUD {
       beaconsTotal = 0,
       paused = false,
       laserActive = true,
+      laserState = 'scanning',
       laserLength = 0,
       laserHit = null,
+      viaductCount = 0,
       selectedBeaconId = null,
       carrying = false,
     } = telemetry;
@@ -38,16 +40,26 @@ export class HUD {
     ctx.save();
 
     // Top-left level & beacon badge
-    this._drawPanel(ctx, 14, 14, 248, 62);
+    this._drawPanel(ctx, 14, 14, 264, 62);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '700 12px system-ui, sans-serif';
     ctx.fillText(levelName.toUpperCase(), 26, 33);
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '500 11px Consolas, monospace';
-    ctx.fillText(`BEACONS: ${beaconsActive}/${beaconsTotal}  TARGET: ${selectedBeaconId || 'NONE'}`, 26, 51);
-    ctx.fillStyle = laserActive ? '#22c55e' : '#94a3b8';
+    ctx.fillText(`BEACONS: ${beaconsActive}/${beaconsTotal}  VIADUCT: ${viaductCount}/${beaconsTotal}`, 26, 51);
+    const stateColor =
+      laserState === 'aligned'
+        ? '#facc15'
+        : laserState === 'blocked'
+        ? '#f87171'
+        : laserState === 'misaligned'
+        ? '#fb923c'
+        : laserActive
+        ? '#22c55e'
+        : '#94a3b8';
+    ctx.fillStyle = stateColor;
     ctx.fillText(
-      `LASER: ${laserActive ? 'ACTIVE' : 'STANDBY'}  ${Math.round(laserLength)}px${carrying ? '  [CARRY]' : ''}`,
+      `BEAM: ${laserState.toUpperCase()}  ${Math.round(laserLength)}px${carrying ? '  [CARRY]' : ''}`,
       26,
       67
     );
