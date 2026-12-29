@@ -1,3 +1,5 @@
+import { rayToBounds, rayToCircle, rayToRect } from '../engine/Physics.js';
+
 export class Laser {
   constructor({ color = '#38bdf8', coreColor = '#e0f2fe', width = 2.6 } = {}) {
     this.color = color;
@@ -12,6 +14,8 @@ export class Laser {
     this.angle = 0;
     this.hitBeaconId = null;
     this.hitObstacle = false;
+    this.hitObstacleLabel = null;
+    this.missReason = null; // null | 'obstacle' | 'elevation' | 'missed' | 'standby'
     this.length = 0;
     this.pulsePhase = 0;
     this.packetOffset = 0;
@@ -25,6 +29,8 @@ export class Laser {
     this.start.y = origin.y;
     this.hitBeaconId = null;
     this.hitObstacle = false;
+    this.hitObstacleLabel = null;
+    this.missReason = null;
 
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
@@ -33,6 +39,7 @@ export class Laser {
 
     if (!this.active) {
       this.state = 'standby';
+      this.missReason = 'standby';
       this.length = 0;
       this.end.x = origin.x;
       this.end.y = origin.y;
@@ -42,28 +49,30 @@ export class Laser {
     let closestDist = maxRange;
 
     // Intersect viewport bounds
-    const boundDist = this._rayToBounds(origin.x, origin.y, dx, dy, bounds);
+    const boundDist = rayToBounds(origin.x, origin.y, dx, dy, bounds);
     if (boundDist < closestDist) {
       closestDist = boundDist;
     }
 
     // Intersect rectangular obstacles
     for (const obs of obstacles) {
-      const dist = this._rayToRect(origin.x, origin.y, dx, dy, obs);
-      if (dist !== null && dist < closestDist) {
-        closestDist = dist;
+      const hit = rayToRect(origin.x, origin.y, dx, dy, obs);
+      if (hit !== null && hit.dist < closestDist) {
+        closestDist = hit.dist;
         this.hitObstacle = true;
+        this.hitObstacleLabel = obs.label || 'OBSTACLE';
       }
     }
 
     // Intersect beacons (only closer than obstacle hit)
     let hitBeacon = null;
     for (const beacon of beacons) {
-      const dist = this._rayToCircle(origin.x, origin.y, dx, dy, beacon.x, beacon.y, beacon.radius);
-      if (dist !== null && dist < closestDist) {
-        closestDist = dist;
+      const hit = rayToCircle(origin.x, origin.y, dx, dy, beacon.x, beacon.y, beacon.radius);
+      if (hit !== null && hit.dist < closestDist) {
+        closestDist = hit.dist;
         hitBeacon = beacon;
         this.hitObstacle = false;
+        this.hitObstacleLabel = null;
       }
     }
 
@@ -77,11 +86,19 @@ export class Laser {
         typeof hitBeacon.isElevationCalibrated === 'function'
           ? hitBeacon.isElevationCalibrated(elevationDeg)
           : true;
-      this.state = elevOk || hitBeacon.activated ? 'aligned' : 'misaligned';
+      if (elevOk || hitBeacon.activated) {
+        this.state = 'aligned';
+        this.missReason = null;
+      } else {
+        this.state = 'misaligned';
+        this.missReason = 'elevation';
+      }
     } else if (this.hitObstacle) {
       this.state = 'blocked';
+      this.missReason = 'obstacle';
     } else {
       this.state = 'scanning';
+      this.missReason = 'missed';
     }
 
     return hitBeacon;
@@ -169,7 +186,7 @@ export class Laser {
     ctx.fillStyle = palette.spark;
     ctx.fill();
 
-    // Scatter cross-sparks on blocked obstacle hits
+    // Scatter cross-sparks & label on blocked obstacle hits
     if (this.state === 'blocked') {
       ctx.strokeStyle = '#fca5a5';
       ctx.lineWidth = 1.4;
@@ -180,48 +197,16 @@ export class Laser {
         ctx.lineTo(this.end.x + Math.cos(sa) * 14, this.end.y + Math.sin(sa) * 14);
         ctx.stroke();
       }
+
+      if (this.hitObstacleLabel) {
+        ctx.fillStyle = '#fca5a5';
+        ctx.font = '700 10px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`BLOCKED: ${this.hitObstacleLabel}`, this.end.x, this.end.y - 12);
+        ctx.textAlign = 'left';
+      }
     }
 
     ctx.restore();
-  }
-
-  _rayToBounds(ox, oy, dx, dy, bounds) {
-    let minT = Infinity;
-    if (dx > 1e-6) minT = Math.min(minT, (bounds.width - ox) / dx);
-    if (dx < -1e-6) minT = Math.min(minT, -ox / dx);
-    if (dy > 1e-6) minT = Math.min(minT, (bounds.height - oy) / dy);
-    if (dy < -1e-6) minT = Math.min(minT, -oy / dy);
-    return minT;
-  }
-
-  _rayToRect(ox, oy, dx, dy, rect) {
-    const invX = Math.abs(dx) > 1e-6 ? 1 / dx : Infinity;
-    const invY = Math.abs(dy) > 1e-6 ? 1 / dy : Infinity;
-
-    const t1 = (rect.x - ox) * invX;
-    const t2 = (rect.x + rect.w - ox) * invX;
-    const t3 = (rect.y - oy) * invY;
-    const t4 = (rect.y + rect.h - oy) * invY;
-
-    const tmin = Math.max(Math.min(t1, t2), Math.min(t3, t4));
-    const tmax = Math.min(Math.max(t1, t2), Math.max(t3, t4));
-
-    if (tmax < 0 || tmin > tmax) return null;
-    return tmin >= 0 ? tmin : tmax;
-  }
-
-  _rayToCircle(ox, oy, dx, dy, cx, cy, r) {
-    const fx = ox - cx;
-    const fy = oy - cy;
-    const b = 2 * (fx * dx + fy * dy);
-    const c = fx * fx + fy * fy - r * r;
-    const disc = b * b - 4 * c;
-    if (disc < 0) return null;
-    const sqrtDisc = Math.sqrt(disc);
-    const t1 = (-b - sqrtDisc) / 2;
-    const t2 = (-b + sqrtDisc) / 2;
-    if (t1 >= 0) return t1;
-    if (t2 >= 0) return t2;
-    return null;
   }
 }
