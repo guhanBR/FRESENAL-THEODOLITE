@@ -5,12 +5,16 @@ export class Level {
   constructor(config = {}) {
     this.id = config.id ?? 1;
     this.name = config.name ?? `Sector ${this.id}`;
-    this.fogDensity = config.fogDensity ?? 0.3;
+    this.fogDensity = config.fogDensity ?? 0;
+    this.refractionBands = config.refractionBands ?? false;
+    this.isIntro = config.isIntro ?? false;
     this.playerSpawn = config.playerSpawn ?? { x: 0.14, y: 0.52 }; // normalized 0..1
-    this.theodolitePos = config.theodolitePos ?? { x: 0.24, y: 0.5 };
+    this.theodolitePos = config.theodolitePos ?? { x: 0.5, y: 0.52 };
+    this.chasmDefs = config.chasms ?? [];
     this.obstacleDefs = config.obstacles ?? [];
     this.beaconDefs = config.beacons ?? [];
 
+    this.chasms = [];
     this.obstacles = [];
     this.beacons = [];
     this.theodolite = null;
@@ -18,6 +22,14 @@ export class Level {
   }
 
   build(width, height) {
+    this.chasms = this.chasmDefs.map((c) => ({
+      x: c.x * width,
+      y: c.y * height,
+      w: c.w * width,
+      h: c.h * height,
+      label: c.label || 'DEEP CHASM',
+    }));
+
     this.obstacles = this.obstacleDefs.map((o) => ({
       x: o.x * width,
       y: o.y * height,
@@ -71,7 +83,7 @@ export class Level {
   }
 
   renderTerrain(ctx, width, height) {
-    // Subtle translucent optical grid overlay so the coastal environment shows through
+    // Subtle translucent optical grid overlay
     const gridSize = 40;
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
     ctx.lineWidth = 1;
@@ -85,6 +97,35 @@ export class Level {
       ctx.lineTo(width, y);
     }
     ctx.stroke();
+
+    // Chasms spanning between beacon cliffs
+    for (const chasm of this.chasms) {
+      const grad = ctx.createLinearGradient(chasm.x, chasm.y, chasm.x + chasm.w, chasm.y);
+      grad.addColorStop(0, 'rgba(3, 8, 16, 0.25)');
+      grad.addColorStop(0.25, 'rgba(2, 6, 12, 0.82)');
+      grad.addColorStop(0.75, 'rgba(2, 6, 12, 0.82)');
+      grad.addColorStop(1, 'rgba(3, 8, 16, 0.25)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(chasm.x, chasm.y, chasm.w, chasm.h);
+
+      // Jagged chasm edge lines
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(chasm.x, chasm.y);
+      ctx.lineTo(chasm.x, chasm.y + chasm.h);
+      ctx.moveTo(chasm.x + chasm.w, chasm.y);
+      ctx.lineTo(chasm.x + chasm.w, chasm.y + chasm.h);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+      ctx.font = '600 10px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(chasm.label, chasm.x + chasm.w / 2, chasm.y + chasm.h - 24);
+      ctx.textAlign = 'left';
+    }
 
     // Subtle border frame
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
@@ -116,26 +157,31 @@ export function createDefaultLevels() {
   return [
     new Level({
       id: 1,
-      name: 'Sector 01 — Coastal Fog',
-      fogDensity: 0.28,
-      playerSpawn: { x: 0.12, y: 0.5 },
-      theodolitePos: { x: 0.22, y: 0.5 },
-      obstacles: [
-        { x: 0.44, y: 0.3, w: 0.05, h: 0.22, label: 'WALL' },
-        { x: 0.58, y: 0.62, w: 0.12, h: 0.08, label: 'RIDGE' },
+      name: 'Level 1 — Lighthouse Calibration',
+      fogDensity: 0, // No sea fog refraction bands in Level 1
+      refractionBands: false,
+      isIntro: true,
+      playerSpawn: { x: 0.42, y: 0.66 },
+      theodolitePos: { x: 0.5, y: 0.5 }, // One central theodolite
+      chasms: [
+        { x: 0.62, y: 0.14, w: 0.1, h: 0.72, label: 'CHASM' },
       ],
+      obstacles: [],
       beacons: [
-        { id: 'B-01', x: 0.72, y: 0.24, targetElevation: 12 },
-        { id: 'B-02', x: 0.82, y: 0.52, targetElevation: -6 },
-        { id: 'B-03', x: 0.68, y: 0.78, targetElevation: 18 },
+        { id: 'B-01', x: 0.2, y: 0.5, targetElevation: 8, elevationTolerance: 5.0, chargeTime: 0.9 },
+        { id: 'B-02', x: 0.82, y: 0.5, targetElevation: -6, elevationTolerance: 5.0, chargeTime: 0.9 },
       ],
     }),
     new Level({
       id: 2,
-      name: 'Sector 02 — Prism Ridge',
+      name: 'Level 2 — Prism Ridge',
       fogDensity: 0.42,
+      refractionBands: true,
       playerSpawn: { x: 0.1, y: 0.76 },
       theodolitePos: { x: 0.18, y: 0.72 },
+      chasms: [
+        { x: 0.44, y: 0.12, w: 0.11, h: 0.76, label: 'SEA CHASM' },
+      ],
       obstacles: [
         { x: 0.36, y: 0.18, w: 0.04, h: 0.34, label: 'PILLAR' },
         { x: 0.52, y: 0.48, w: 0.05, h: 0.3, label: 'TOWER' },

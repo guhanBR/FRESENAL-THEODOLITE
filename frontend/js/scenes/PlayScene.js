@@ -8,6 +8,7 @@ import { Viaduct } from '../entities/Viaduct.js';
 import { CoastalEnvironment } from '../world/CoastalEnvironment.js';
 import { createDefaultLevels } from '../world/Level.js';
 import { clamp, normalizeAzimuth, radToDeg } from '../utils/angles.js';
+import { lineOfSightClear } from '../engine/Physics.js';
 
 export class PlayScene extends Scene {
   constructor() {
@@ -26,6 +27,8 @@ export class PlayScene extends Scene {
 
     this.selectedBeaconIndex = 0;
     this.feedbackRipples = [];
+    this.hasRotated = false;
+    this.hasAdjustedElevation = false;
     this._unsubs = [];
   }
 
@@ -97,6 +100,7 @@ export class PlayScene extends Scene {
     if (this.game.paused || !this.level?.theodolite) return;
     const step = deltaY < 0 ? 2 : -2;
     this.level.theodolite.adjustElevation(step);
+    this.hasAdjustedElevation = true;
   }
 
   selectBeacon(index) {
@@ -204,6 +208,8 @@ export class PlayScene extends Scene {
     }
 
     this.feedbackRipples = [];
+    this.hasRotated = false;
+    this.hasAdjustedElevation = false;
     this.viaduct.reset();
     this.hud.showBanner(`${this.level.name}`, 2.2);
     this.game.events.emit('level:loaded', {
@@ -252,7 +258,11 @@ export class PlayScene extends Scene {
       theodolite.setPosition(this.player.x, this.player.y);
     }
 
+    const prevAngle = theodolite.angle;
+    const prevElev = theodolite.elevation;
     theodolite.update(dt, this.game.input);
+    if (Math.abs(theodolite.angle - prevAngle) > 0.005) this.hasRotated = true;
+    if (Math.abs(theodolite.elevation - prevElev) > 0.1) this.hasAdjustedElevation = true;
 
     const origin = theodolite.getEmitterOrigin();
     let hitBeacon = null;
@@ -280,14 +290,19 @@ export class PlayScene extends Scene {
       const elevOk = beacon.isElevationCalibrated(theodolite.elevation);
       const activated = beacon.update(dt, hit, elevOk);
       if (activated) {
-        newlyActivated = true;
-        this.viaduct.addSpan(
-          { x: theodolite.x, y: theodolite.y },
-          { x: beacon.x, y: beacon.y },
-          beacon.id
-        );
-        this._addRipple(beacon.x, beacon.y, '#22c55e', 58);
-        this.game.events.emit('beacon:activated', { id: beacon.id });
+        const los = lineOfSightClear(theodolite.x, theodolite.y, beacon.x, beacon.y, obstacles);
+        if (los.clear) {
+          newlyActivated = true;
+          this.viaduct.addSpan(
+            { x: theodolite.x, y: theodolite.y },
+            { x: beacon.x, y: beacon.y },
+            beacon.id
+          );
+          this._addRipple(beacon.x, beacon.y, '#22c55e', 58);
+          this.game.events.emit('beacon:activated', { id: beacon.id });
+        } else {
+          this.hud.showBanner(`Connection blocked by ${los.obstacle?.label || 'obstacle'}`, 1.8);
+        }
       }
     }
 
@@ -389,6 +404,23 @@ export class PlayScene extends Scene {
     ];
     this.fog.render(ctx, lightSources);
 
+    const objectives = this.level.isIntro
+      ? [
+          { label: 'Rotate instrument (Mouse / Q / E)', done: this.hasRotated },
+          { label: 'Adjust elevation (Wheel / [ / ])', done: this.hasAdjustedElevation },
+          {
+            label: `Connect B-01 (EL +8°)`,
+            done: Boolean(beacons[0]?.activated),
+          },
+          {
+            label: `Connect B-02 across chasm (EL -6°)`,
+            done: Boolean(beacons[1]?.activated),
+          },
+        ]
+      : [
+          { label: `Connect all ${beacons.length} beacon nodes`, done: this.level.isComplete() },
+        ];
+
     this.hud.render(ctx, width, height, {
       fps: this.game.fps,
       dt: this.game.dt,
@@ -402,7 +434,10 @@ export class PlayScene extends Scene {
       laserState: this.laser.state,
       laserLength: this.laser.length,
       laserHit: this.laser.hitBeaconId,
+      hitObstacleLabel: this.laser.hitObstacleLabel,
+      missReason: this.laser.missReason,
       viaductCount: this.viaduct.getCount(),
+      objectives,
       selectedBeaconId: selectedBeacon ? selectedBeacon.id : null,
       carrying: theodolite.carrying,
     });

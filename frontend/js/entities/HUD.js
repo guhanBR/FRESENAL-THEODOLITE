@@ -32,7 +32,10 @@ export class HUD {
       laserState = 'scanning',
       laserLength = 0,
       laserHit = null,
+      hitObstacleLabel = null,
+      missReason = null,
       viaductCount = 0,
+      objectives = [],
       selectedBeaconId = null,
       carrying = false,
     } = telemetry;
@@ -73,12 +76,34 @@ export class HUD {
     ctx.font = '500 11px Consolas, monospace';
     ctx.fillText(`EL ${formatDMS(elevationDeg, { signed: true, padDeg: 2 })}`, width - 240, 51);
     ctx.fillStyle = laserHit ? '#facc15' : '#94a3b8';
-    const lockLabel = laserHit ? `LOCK ${laserHit}` : laserActive ? 'SCANNING' : 'IDLE';
+    const lockLabel = laserHit
+      ? `LOCK ${laserHit}`
+      : missReason === 'obstacle'
+      ? `BLOCKED (${hitObstacleLabel || 'OBS'})`
+      : missReason === 'elevation'
+      ? 'ADJUST ELEV'
+      : laserActive
+      ? 'SCANNING'
+      : 'IDLE';
     ctx.fillText(
       this.showDebug ? `${fps} FPS  ${(dt * 1000).toFixed(1)}ms  ${lockLabel}` : lockLabel,
       width - 240,
       67
     );
+
+    // Step-by-step objectives checklist (top-left under level badge)
+    if (objectives.length > 0) {
+      const boxH = 26 + objectives.length * 17;
+      this._drawPanel(ctx, 14, 84, 264, boxH, 'rgba(9, 18, 30, 0.78)');
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '700 10px Consolas, monospace';
+      ctx.fillText('OBJECTIVES', 26, 100);
+      ctx.font = '500 10px Consolas, monospace';
+      objectives.forEach((obj, i) => {
+        ctx.fillStyle = obj.done ? '#22c55e' : '#cbd5e1';
+        ctx.fillText(`${obj.done ? '✓' : '○'} ${obj.label}`, 26, 117 + i * 17);
+      });
+    }
 
     // Bottom hint strip
     ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
