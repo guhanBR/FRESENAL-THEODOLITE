@@ -10,6 +10,7 @@ export class Beacon {
     this.charge = 0; // 0..1
     this.activated = false;
     this.illuminated = false;
+    this.selected = false;
     this.pulsePhase = Math.random() * Math.PI * 2;
   }
 
@@ -17,6 +18,14 @@ export class Beacon {
     this.charge = 0;
     this.activated = false;
     this.illuminated = false;
+    this.selected = false;
+  }
+
+  containsPoint(px, py, padding = 10) {
+    const r = this.radius + padding;
+    const dx = px - this.x;
+    const dy = py - this.y;
+    return dx * dx + dy * dy <= r * r;
   }
 
   update(dt, isHitByLaser) {
@@ -87,11 +96,25 @@ export class Beacon {
     ctx.fillStyle = baseColor;
     ctx.fill();
 
+    // Selected beacon targeting brackets
+    if (this.selected) {
+      const br = this.radius + 13;
+      ctx.save();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, br, this.pulsePhase * 0.6, this.pulsePhase * 0.6 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     // Label
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '600 10px Consolas, monospace';
+    ctx.fillStyle = this.selected ? '#38bdf8' : '#cbd5e1';
+    ctx.font = this.selected ? '700 10px Consolas, monospace' : '600 10px Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(this.id, 0, this.radius + 16);
+    ctx.fillText(this.selected ? `▸ ${this.id}` : this.id, 0, this.radius + 16);
 
     ctx.restore();
   }

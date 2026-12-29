@@ -69,12 +69,9 @@ export class Level {
   }
 
   renderTerrain(ctx, width, height) {
-    // Deep optical grid background
-    ctx.fillStyle = '#070c12';
-    ctx.fillRect(0, 0, width, height);
-
+    // Subtle translucent optical grid overlay so the coastal environment shows through
     const gridSize = 40;
-    ctx.strokeStyle = 'rgba(30, 41, 59, 0.55)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let x = 0; x <= width; x += gridSize) {

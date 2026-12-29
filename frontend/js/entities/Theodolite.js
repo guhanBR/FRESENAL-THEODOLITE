@@ -12,6 +12,16 @@ export class Theodolite {
     this.turnSpeed = 10;
     this.active = true;
     this.fresnelZones = 5;
+    this.carrying = false;
+  }
+
+  setPosition(x, y) {
+    this.x = x;
+    this.y = y;
+  }
+
+  adjustElevation(deltaDeg) {
+    this.setElevation(this.elevation + deltaDeg);
   }
 
   aimAt(targetX, targetY) {
@@ -36,10 +46,16 @@ export class Theodolite {
   }
 
   update(dt, input) {
-    if (input.isDown('KeyQ')) this.targetAngle -= 1.8 * dt;
-    if (input.isDown('KeyE')) this.targetAngle += 1.8 * dt;
+    const fineMode = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
+    const rotRate = fineMode ? 0.55 : 1.9;
+    const elevRate = fineMode ? 10 : 32;
 
-    if (input.mouse.inside) {
+    if (input.isDown('KeyQ')) this.targetAngle -= rotRate * dt;
+    if (input.isDown('KeyE')) this.targetAngle += rotRate * dt;
+    if (input.isDown('BracketLeft')) this.adjustElevation(-elevRate * dt);
+    if (input.isDown('BracketRight')) this.adjustElevation(elevRate * dt);
+
+    if (input.mouse.inside && !this.carrying) {
       this.aimAt(input.mouse.x, input.mouse.y);
     }
 

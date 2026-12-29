@@ -24,48 +24,60 @@ export class HUD {
       dt = 0,
       levelName = 'Level 1',
       azimuthDeg = 0,
+      elevationDeg = 0,
       beaconsActive = 0,
       beaconsTotal = 0,
       paused = false,
+      laserActive = true,
       laserLength = 0,
       laserHit = null,
+      selectedBeaconId = null,
+      carrying = false,
     } = telemetry;
 
     ctx.save();
 
     // Top-left level & beacon badge
-    this._drawPanel(ctx, 14, 14, 218, 54);
+    this._drawPanel(ctx, 14, 14, 248, 62);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '700 12px system-ui, sans-serif';
     ctx.fillText(levelName.toUpperCase(), 26, 33);
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '500 11px Consolas, monospace';
-    ctx.fillText(`BEACONS: ${beaconsActive} / ${beaconsTotal}   LEN: ${Math.round(laserLength)}px`, 26, 53);
+    ctx.fillText(`BEACONS: ${beaconsActive}/${beaconsTotal}  TARGET: ${selectedBeaconId || 'NONE'}`, 26, 51);
+    ctx.fillStyle = laserActive ? '#22c55e' : '#94a3b8';
+    ctx.fillText(
+      `LASER: ${laserActive ? 'ACTIVE' : 'STANDBY'}  ${Math.round(laserLength)}px${carrying ? '  [CARRY]' : ''}`,
+      26,
+      67
+    );
 
     // Top-right angle & FPS telemetry
-    this._drawPanel(ctx, width - 228, 14, 214, 54);
+    this._drawPanel(ctx, width - 252, 14, 238, 62);
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '600 12px Consolas, monospace';
-    ctx.fillText(`AZ ${formatDMS(azimuthDeg, { padDeg: 3 })}`, width - 216, 33);
-    ctx.fillStyle = laserHit ? '#facc15' : '#94a3b8';
+    ctx.fillText(`AZ ${formatDMS(azimuthDeg, { padDeg: 3 })}`, width - 240, 33);
+    ctx.fillStyle = '#bae6fd';
     ctx.font = '500 11px Consolas, monospace';
-    const lockLabel = laserHit ? `LOCK ${laserHit}` : 'SCANNING';
+    ctx.fillText(`EL ${formatDMS(elevationDeg, { signed: true, padDeg: 2 })}`, width - 240, 51);
+    ctx.fillStyle = laserHit ? '#facc15' : '#94a3b8';
+    const lockLabel = laserHit ? `LOCK ${laserHit}` : laserActive ? 'SCANNING' : 'IDLE';
     ctx.fillText(
       this.showDebug ? `${fps} FPS  ${(dt * 1000).toFixed(1)}ms  ${lockLabel}` : lockLabel,
-      width - 216,
-      53
+      width - 240,
+      67
     );
 
     // Bottom hint strip
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-    ctx.fillRect(0, height - 28, width, 28);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.fillRect(0, height - 30, width, 30);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '500 11px Consolas, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(
-      'Move: WASD / Arrows  |  Aim Laser: Mouse or Q / E  |  Pause: P  |  Reset: R',
+      'WASD: Move  |  Mouse/Q/E: Rotate  |  Wheel/[/]: Elev  |  Click/Tab: Select Beacon  |  Space: Laser  |  F/R-Click: Move Scope',
       width / 2,
-      height - 10
+      height - 11
     );
     ctx.textAlign = 'left';
 

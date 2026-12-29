@@ -92,6 +92,21 @@ game.events.on('beacon:activated', ({ id }) => {
   systemMessage.textContent = `Beacon ${id} locked and activated.`;
 });
 
+game.events.on('beacon:selected', ({ id }) => {
+  sound.playHover();
+  systemMessage.textContent = `Target beacon set to ${id}.`;
+});
+
+game.events.on('laser:toggled', ({ active }) => {
+  sound.playClick();
+  systemMessage.textContent = active ? 'Laser connection active.' : 'Laser connection on standby.';
+});
+
+game.events.on('theodolite:moved', ({ x, y }) => {
+  sound.playClick();
+  systemMessage.textContent = `Theodolite repositioned (${Math.round(x)}, ${Math.round(y)}).`;
+});
+
 game.events.on('level:complete', ({ name }) => {
   systemMessage.textContent = `${name} cleared! All beacons aligned.`;
 });

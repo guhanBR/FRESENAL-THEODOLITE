@@ -17,6 +17,7 @@ export class InputManager {
     this._onMouseDown = this._onMouseDown.bind(this);
     this._onMouseUp = this._onMouseUp.bind(this);
     this._onMouseLeave = this._onMouseLeave.bind(this);
+    this._onWheel = this._onWheel.bind(this);
     this._onContextMenu = (e) => e.preventDefault();
     this._onBlur = () => {
       this.keys.clear();
@@ -35,6 +36,7 @@ export class InputManager {
     this.target.addEventListener('mousedown', this._onMouseDown);
     window.addEventListener('mouseup', this._onMouseUp);
     this.target.addEventListener('mouseleave', this._onMouseLeave);
+    this.target.addEventListener('wheel', this._onWheel, { passive: false });
     this.target.addEventListener('contextmenu', this._onContextMenu);
   }
 
@@ -46,6 +48,7 @@ export class InputManager {
     this.target.removeEventListener('mousedown', this._onMouseDown);
     window.removeEventListener('mouseup', this._onMouseUp);
     this.target.removeEventListener('mouseleave', this._onMouseLeave);
+    this.target.removeEventListener('wheel', this._onWheel);
     this.target.removeEventListener('contextmenu', this._onContextMenu);
   }
 
@@ -96,5 +99,10 @@ export class InputManager {
 
   _onMouseLeave() {
     this.mouse.inside = false;
+  }
+
+  _onWheel(event) {
+    event.preventDefault();
+    this.events.emit('input:wheel', { deltaY: event.deltaY, ...this.mouse });
   }
 }

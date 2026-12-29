@@ -3,7 +3,9 @@ import { Player } from '../entities/Player.js';
 import { Laser } from '../entities/Laser.js';
 import { Fog } from '../entities/Fog.js';
 import { HUD } from '../entities/HUD.js';
+import { CoastalEnvironment } from '../world/CoastalEnvironment.js';
 import { createDefaultLevels } from '../world/Level.js';
+import { clamp } from '../utils/angles.js';
 
 export class PlayScene extends Scene {
   constructor() {
@@ -12,39 +14,170 @@ export class PlayScene extends Scene {
     this.levelIndex = 0;
     this.level = this.levels[0];
 
+    this.environment = new CoastalEnvironment({ mode: 'play' });
     this.player = new Player();
     this.laser = new Laser();
     this.fog = new Fog();
     this.hud = new HUD();
 
-    this._unsubKey = null;
+    this.selectedBeaconIndex = 0;
+    this.feedbackRipples = [];
+    this._unsubs = [];
   }
 
   onEnter(params = {}) {
     this.levelIndex = params.levelIndex ?? 0;
     this.loadLevel(this.levelIndex);
 
-    this._unsubKey = this.game.events.on('input:keydown', ({ code }) => {
-      if (code === 'KeyP') {
-        this.game.togglePause();
-      } else if (code === 'KeyR') {
-        this.resetLevel();
-      } else if (code === 'KeyN') {
-        this.nextLevel();
-      } else if (code === 'Escape') {
-        this.game.scenes.switchTo('title');
-      }
-    });
+    this._unsubs = [
+      this.game.events.on('input:keydown', ({ code }) => this._handleKeyDown(code)),
+      this.game.events.on('input:mousedown', (e) => this._handleMouseDown(e)),
+      this.game.events.on('input:wheel', ({ deltaY }) => this._handleWheel(deltaY)),
+    ];
   }
 
   onExit() {
-    if (this._unsubKey) this._unsubKey();
+    for (const unsub of this._unsubs) unsub();
+    this._unsubs = [];
+  }
+
+  _handleKeyDown(code) {
+    if (code === 'KeyP') {
+      this.game.togglePause();
+    } else if (code === 'KeyR') {
+      this.resetLevel();
+    } else if (code === 'KeyN') {
+      this.nextLevel();
+    } else if (code === 'Escape') {
+      this.game.scenes.switchTo('title');
+    } else if (code === 'Space') {
+      this.toggleLaser();
+    } else if (code === 'KeyF') {
+      this.toggleCarryTheodolite();
+    } else if (code === 'Tab') {
+      this.selectNextBeacon();
+    } else if (code.startsWith('Digit')) {
+      const idx = Number.parseInt(code.replace('Digit', ''), 10) - 1;
+      if (idx >= 0 && idx < this.level.beacons.length) {
+        this.selectBeacon(idx);
+      }
+    }
+  }
+
+  _handleMouseDown({ button, x, y }) {
+    if (this.game.paused) return;
+
+    // Right-click: reposition theodolite viewing system to unobstructed spot
+    if (button === 2) {
+      this.repositionTheodolite(x, y);
+      return;
+    }
+
+    // Left-click: select beacon if clicked on one; otherwise toggle laser connection
+    if (button === 0) {
+      const clickedIndex = this.level.beacons.findIndex((b) => b.containsPoint(x, y, 12));
+      if (clickedIndex !== -1) {
+        this.selectBeacon(clickedIndex);
+      } else {
+        this.toggleLaser();
+      }
+    }
+  }
+
+  _handleWheel(deltaY) {
+    if (this.game.paused || !this.level?.theodolite) return;
+    const step = deltaY < 0 ? 2 : -2;
+    this.level.theodolite.adjustElevation(step);
+  }
+
+  selectBeacon(index) {
+    if (!this.level.beacons.length) return;
+    this.selectedBeaconIndex = (index + this.level.beacons.length) % this.level.beacons.length;
+    this.level.beacons.forEach((b, i) => {
+      b.selected = i === this.selectedBeaconIndex;
+    });
+    const beacon = this.level.beacons[this.selectedBeaconIndex];
+    this.level.theodolite.aimAt(beacon.x, beacon.y);
+    this._addRipple(beacon.x, beacon.y, '#38bdf8', 36);
+    this.hud.showBanner(`Target Selected: ${beacon.id}`, 1.2);
+    this.game.events.emit('beacon:selected', { id: beacon.id, index: this.selectedBeaconIndex });
+  }
+
+  selectNextBeacon() {
+    this.selectBeacon(this.selectedBeaconIndex + 1);
+  }
+
+  toggleLaser() {
+    this.laser.active = !this.laser.active;
+    this.level.theodolite.active = this.laser.active;
+    const origin = this.level.theodolite.getEmitterOrigin();
+    this._addRipple(origin.x, origin.y, this.laser.active ? '#22c55e' : '#94a3b8', 28);
+    this.hud.showBanner(
+      this.laser.active ? 'Laser Connection ACTIVE' : 'Laser Connection STANDBY',
+      1.1
+    );
+    this.game.events.emit('laser:toggled', { active: this.laser.active });
+  }
+
+  toggleCarryTheodolite() {
+    const scope = this.level.theodolite;
+    if (scope.carrying) {
+      scope.carrying = false;
+      this._addRipple(scope.x, scope.y, '#22c55e', 44);
+      this.hud.showBanner('Theodolite Deployed', 1.2);
+      this.game.events.emit('theodolite:moved', { x: scope.x, y: scope.y });
+      return;
+    }
+
+    const dist = Math.hypot(this.player.x - scope.x, this.player.y - scope.y);
+    if (dist <= 76) {
+      scope.carrying = true;
+      this._addRipple(scope.x, scope.y, '#fbbf24', 44);
+      this.hud.showBanner('Carrying Theodolite — press F to deploy', 1.6);
+    } else {
+      this.hud.showBanner('Move closer to theodolite (or Right-Click to relocate)', 1.6);
+    }
+  }
+
+  repositionTheodolite(targetX, targetY) {
+    const scope = this.level.theodolite;
+    const pad = scope.radius + 18;
+    const x = clamp(targetX, pad, this.game.width - pad);
+    const y = clamp(targetY, pad, this.game.height - pad - 24);
+
+    if (this._pointInsideObstacle(x, y, scope.radius + 4)) {
+      this._addRipple(x, y, '#ef4444', 28);
+      this.hud.showBanner('Cannot place instrument inside an obstacle', 1.4);
+      return;
+    }
+
+    scope.carrying = false;
+    scope.setPosition(x, y);
+    this._addRipple(x, y, '#22c55e', 46);
+    this.hud.showBanner('Viewing System Repositioned', 1.2);
+    this.game.events.emit('theodolite:moved', { x, y });
+  }
+
+  _pointInsideObstacle(cx, cy, r) {
+    for (const obs of this.level.obstacles) {
+      const closestX = clamp(cx, obs.x, obs.x + obs.w);
+      const closestY = clamp(cy, obs.y, obs.y + obs.h);
+      const dx = cx - closestX;
+      const dy = cy - closestY;
+      if (dx * dx + dy * dy < r * r) return true;
+    }
+    return false;
+  }
+
+  _addRipple(x, y, color, maxRadius = 40) {
+    this.feedbackRipples.push({ x, y, color, radius: 6, maxRadius, alpha: 0.9 });
   }
 
   loadLevel(index) {
     this.levelIndex = (index + this.levels.length) % this.levels.length;
     this.level = this.levels[this.levelIndex];
     this.level.build(this.game.width, this.game.height);
+    this.environment.resize(this.game.width, this.game.height);
 
     const spawn = this.level.getSpawnPoint(this.game.width, this.game.height);
     this.player.setPosition(spawn.x, spawn.y);
@@ -52,6 +185,16 @@ export class PlayScene extends Scene {
     this.fog.density = this.level.fogDensity;
     this.fog.resize(this.game.width, this.game.height);
 
+    this.laser.active = true;
+    this.level.theodolite.active = true;
+    this.level.theodolite.carrying = false;
+
+    this.selectedBeaconIndex = 0;
+    if (this.level.beacons[0]) {
+      this.level.beacons[0].selected = true;
+    }
+
+    this.feedbackRipples = [];
     this.hud.showBanner(`${this.level.name}`, 2.2);
     this.game.events.emit('level:loaded', {
       index: this.levelIndex,
@@ -62,8 +205,12 @@ export class PlayScene extends Scene {
 
   resetLevel() {
     this.level.resetBeacons();
+    this.level.build(this.game.width, this.game.height);
     const spawn = this.level.getSpawnPoint(this.game.width, this.game.height);
     this.player.setPosition(spawn.x, spawn.y);
+    this.laser.active = true;
+    this.selectedBeaconIndex = 0;
+    if (this.level.beacons[0]) this.level.beacons[0].selected = true;
     this.hud.showBanner('Level Reset', 1.4);
   }
 
@@ -72,11 +219,15 @@ export class PlayScene extends Scene {
   }
 
   onResize(width, height) {
+    this.environment.resize(width, height);
     this.fog.resize(width, height);
     if (this.level) {
       this.level.build(width, height);
       const spawn = this.level.getSpawnPoint(width, height);
       this.player.setPosition(spawn.x, spawn.y);
+      if (this.level.beacons[this.selectedBeaconIndex]) {
+        this.level.beacons[this.selectedBeaconIndex].selected = true;
+      }
     }
   }
 
@@ -85,24 +236,37 @@ export class PlayScene extends Scene {
     const { theodolite, obstacles, beacons } = this.level;
 
     this.player.update(dt, this.game.input, bounds, obstacles);
+
+    if (theodolite.carrying) {
+      theodolite.setPosition(this.player.x, this.player.y);
+    }
+
     theodolite.update(dt, this.game.input);
 
     const origin = theodolite.getEmitterOrigin();
-    const hitBeacon = this.laser.update(
-      dt,
-      origin,
-      theodolite.angle,
-      theodolite.maxRange,
-      bounds,
-      obstacles,
-      beacons
-    );
+    let hitBeacon = null;
+
+    if (this.laser.active) {
+      hitBeacon = this.laser.update(
+        dt,
+        origin,
+        theodolite.angle,
+        theodolite.maxRange,
+        bounds,
+        obstacles,
+        beacons
+      );
+    } else {
+      this.laser.length = 0;
+      this.laser.hitBeaconId = null;
+    }
 
     let newlyActivated = false;
     for (const beacon of beacons) {
-      const activated = beacon.update(dt, hitBeacon === beacon);
+      const activated = beacon.update(dt, this.laser.active && hitBeacon === beacon);
       if (activated) {
         newlyActivated = true;
+        this._addRipple(beacon.x, beacon.y, '#22c55e', 58);
         this.game.events.emit('beacon:activated', { id: beacon.id });
       }
     }
@@ -113,6 +277,17 @@ export class PlayScene extends Scene {
       this.game.events.emit('level:complete', { name: this.level.name });
     }
 
+    // Update feedback ripples
+    for (let i = this.feedbackRipples.length - 1; i >= 0; i -= 1) {
+      const r = this.feedbackRipples[i];
+      r.radius += (r.maxRadius - r.radius) * Math.min(1, dt * 8) + 28 * dt;
+      r.alpha -= dt * 1.65;
+      if (r.alpha <= 0) {
+        this.feedbackRipples.splice(i, 1);
+      }
+    }
+
+    this.environment.update(dt);
     this.fog.update(dt);
     this.hud.update(dt);
   }
@@ -120,8 +295,24 @@ export class PlayScene extends Scene {
   render(ctx) {
     const { width, height } = this.game;
     const { theodolite, beacons } = this.level;
+    const selectedBeacon = beacons[this.selectedBeaconIndex] || null;
 
+    this.environment.render(ctx);
     this.level.renderTerrain(ctx, width, height);
+
+    // Subtle sighting guide line from theodolite toward selected beacon
+    if (selectedBeacon) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([5, 6]);
+      ctx.beginPath();
+      ctx.moveTo(theodolite.x, theodolite.y);
+      ctx.lineTo(selectedBeacon.x, selectedBeacon.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
 
     for (const beacon of beacons) {
       beacon.render(ctx);
@@ -130,6 +321,37 @@ export class PlayScene extends Scene {
     this.laser.render(ctx);
     theodolite.render(ctx);
     this.player.render(ctx);
+
+    // Proximity prompt when player walks near the theodolite
+    const nearScope = Math.hypot(this.player.x - theodolite.x, this.player.y - theodolite.y) <= 76;
+    if (nearScope && !theodolite.carrying) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(theodolite.x - 66, theodolite.y - 52, 132, 22, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.font = '600 10px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('[F] Move Instrument', theodolite.x, theodolite.y - 37);
+      ctx.textAlign = 'left';
+      ctx.restore();
+    }
+
+    // Transient interaction feedback ripples
+    for (const r of this.feedbackRipples) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, r.alpha);
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     const lightSources = [
       { x: this.player.x, y: this.player.y, radius: 130, intensity: 0.1 },
@@ -148,11 +370,15 @@ export class PlayScene extends Scene {
       dt: this.game.dt,
       levelName: this.level.name,
       azimuthDeg: theodolite.getAzimuthDeg(),
+      elevationDeg: theodolite.elevation,
       beaconsActive: this.level.getActivatedCount(),
       beaconsTotal: beacons.length,
       paused: this.game.paused,
+      laserActive: this.laser.active,
       laserLength: this.laser.length,
       laserHit: this.laser.hitBeaconId,
+      selectedBeaconId: selectedBeacon ? selectedBeacon.id : null,
+      carrying: theodolite.carrying,
     });
   }
 }
