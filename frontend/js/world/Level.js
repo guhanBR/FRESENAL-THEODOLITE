@@ -7,6 +7,8 @@ export class Level {
     this.name = config.name ?? `Sector ${this.id}`;
     this.fogDensity = config.fogDensity ?? 0;
     this.refractionBands = config.refractionBands ?? false;
+    this.hazardsEnabled = config.hazardsEnabled ?? false;
+    this.timeLimit = config.timeLimit ?? 0; // seconds (0 = unlimited)
     this.isIntro = config.isIntro ?? false;
     this.playerSpawn = config.playerSpawn ?? { x: 0.14, y: 0.52 }; // normalized 0..1
     this.theodolitePos = config.theodolitePos ?? { x: 0.5, y: 0.52 };
@@ -175,23 +177,27 @@ export function createDefaultLevels() {
     new Level({
       id: 2,
       name: 'Level 2 — Prism Ridge',
-      fogDensity: 0.42,
+      fogDensity: 0.44,
       refractionBands: true,
-      playerSpawn: { x: 0.1, y: 0.76 },
-      theodolitePos: { x: 0.18, y: 0.72 },
+      hazardsEnabled: true,
+      timeLimit: 150, // 2:30 countdown timer
+      playerSpawn: { x: 0.1, y: 0.72 },
+      theodolitePos: { x: 0.16, y: 0.66 },
       chasms: [
-        { x: 0.44, y: 0.12, w: 0.11, h: 0.76, label: 'SEA CHASM' },
+        { x: 0.34, y: 0.12, w: 0.08, h: 0.76, label: 'WEST CHASM' },
+        { x: 0.64, y: 0.12, w: 0.09, h: 0.76, label: 'EAST CHASM' },
       ],
       obstacles: [
-        { x: 0.36, y: 0.18, w: 0.04, h: 0.34, label: 'PILLAR' },
-        { x: 0.52, y: 0.48, w: 0.05, h: 0.3, label: 'TOWER' },
-        { x: 0.7, y: 0.22, w: 0.06, h: 0.16, label: 'ROCK' },
+        { x: 0.27, y: 0.36, w: 0.035, h: 0.24, label: 'PILLAR' },
+        { x: 0.51, y: 0.5, w: 0.045, h: 0.28, label: 'TOWER' },
+        { x: 0.56, y: 0.18, w: 0.04, h: 0.18, label: 'ROCK' },
       ],
       beacons: [
-        { id: 'B-01', x: 0.28, y: 0.24, targetElevation: 22 },
-        { id: 'B-02', x: 0.62, y: 0.22, targetElevation: 8 },
-        { id: 'B-03', x: 0.84, y: 0.48, targetElevation: -12 },
-        { id: 'B-04', x: 0.78, y: 0.78, targetElevation: -20 },
+        { id: 'B-01', x: 0.22, y: 0.22, targetElevation: 20, elevationTolerance: 4.0 },
+        { id: 'B-02', x: 0.48, y: 0.24, targetElevation: 10, elevationTolerance: 4.0 },
+        { id: 'B-03', x: 0.84, y: 0.26, targetElevation: -8, elevationTolerance: 4.0 },
+        { id: 'B-04', x: 0.82, y: 0.56, targetElevation: -16, elevationTolerance: 4.0 },
+        { id: 'B-05', x: 0.76, y: 0.79, targetElevation: 14, elevationTolerance: 4.0 },
       ],
     }),
   ];

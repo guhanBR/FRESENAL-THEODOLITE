@@ -5,6 +5,8 @@ import { Fog } from '../entities/Fog.js';
 import { HUD } from '../entities/HUD.js';
 import { TransitScope } from '../entities/TransitScope.js';
 import { Viaduct } from '../entities/Viaduct.js';
+import { LighthouseSpotlight } from '../entities/LighthouseSpotlight.js';
+import { Tutorial } from '../ui/Tutorial.js';
 import { CoastalEnvironment } from '../world/CoastalEnvironment.js';
 import { createDefaultLevels } from '../world/Level.js';
 import { clamp, normalizeAzimuth, radToDeg } from '../utils/angles.js';
@@ -24,6 +26,8 @@ export class PlayScene extends Scene {
     this.hud = new HUD();
     this.scope = new TransitScope();
     this.viaduct = new Viaduct();
+    this.spotlight = new LighthouseSpotlight();
+    this.tutorial = new Tutorial();
 
     this.selectedBeaconIndex = 0;
     this.feedbackRipples = [];
@@ -63,6 +67,17 @@ export class PlayScene extends Scene {
       this.toggleCarryTheodolite();
     } else if (code === 'KeyV') {
       this.scope.toggle();
+    } else if (code === 'KeyL') {
+      const on = this.spotlight.toggle();
+      this.hud.showBanner(on ? 'Spotlight Sweep: ON' : 'Spotlight Sweep: FULL LIGHT', 1.2);
+    } else if (code === 'KeyH') {
+      if (this.tutorial.active) this.tutorial.toggleVisibility();
+    } else if (code === 'KeyT') {
+      if (this.level.isIntro) {
+        this.resetLevel();
+        this.tutorial.replay();
+        this.hud.showBanner('Tutorial Replayed', 1.4);
+      }
     } else if (code === 'KeyC') {
       this.level.theodolite.setElevation(0);
       this.hud.showBanner('Elevation Leveled to 0.0°', 1.0);
@@ -89,7 +104,13 @@ export class PlayScene extends Scene {
     if (button === 0) {
       const clickedIndex = this.level.beacons.findIndex((b) => b.containsPoint(x, y, 12));
       if (clickedIndex !== -1) {
-        this.selectBeacon(clickedIndex);
+        const clicked = this.level.beacons[clickedIndex];
+        if (!clicked.activated && clicked.visibility < 0.25) {
+          this._addRipple(clicked.x, clicked.y, '#64748b', 30);
+          this.hud.showBanner(`${clicked.id} is in shadow — wait for spotlight`, 1.4);
+        } else {
+          this.selectBeacon(clickedIndex);
+        }
       } else {
         this.toggleLaser();
       }
@@ -196,7 +217,9 @@ export class PlayScene extends Scene {
     this.player.setPosition(spawn.x, spawn.y);
 
     this.fog.density = this.level.fogDensity;
+    this.fog.setRefractionEnabled(Boolean(this.level.refractionBands));
     this.fog.resize(this.game.width, this.game.height);
+    this.currentRefractionDeg = 0;
 
     this.laser.active = true;
     this.level.theodolite.active = true;
@@ -211,6 +234,14 @@ export class PlayScene extends Scene {
     this.hasRotated = false;
     this.hasAdjustedElevation = false;
     this.viaduct.reset();
+    this.spotlight.configure({
+      x: this.level.theodolite.x,
+      y: this.level.theodolite.y,
+      range: Math.hypot(this.game.width, this.game.height) * 0.9,
+      coneHalfAngle: this.level.isIntro ? 0.62 : 0.44, // Wider friendly cone in Level 1
+      angularSpeed: this.level.isIntro ? 0.42 : 0.56,
+    });
+    this.tutorial.start(Boolean(this.level.isIntro));
     this.hud.showBanner(`${this.level.name}`, 2.2);
     this.game.events.emit('level:loaded', {
       index: this.levelIndex,
@@ -227,7 +258,17 @@ export class PlayScene extends Scene {
     this.laser.active = true;
     this.selectedBeaconIndex = 0;
     if (this.level.beacons[0]) this.level.beacons[0].selected = true;
+    this.hasRotated = false;
+    this.hasAdjustedElevation = false;
     this.viaduct.reset();
+    this.spotlight.configure({
+      x: this.level.theodolite.x,
+      y: this.level.theodolite.y,
+      range: Math.hypot(this.game.width, this.game.height) * 0.9,
+      coneHalfAngle: this.level.isIntro ? 0.62 : 0.44, // Wider friendly cone in Level 1
+      angularSpeed: this.level.isIntro ? 0.42 : 0.56,
+    });
+    this.tutorial.start(Boolean(this.level.isIntro));
     this.hud.showBanner('Level Reset', 1.4);
   }
 
@@ -268,10 +309,19 @@ export class PlayScene extends Scene {
     let hitBeacon = null;
 
     if (this.laser.active) {
+      const deflectionRad = this.fog.getDeflectionForRay(
+        origin.x,
+        origin.y,
+        theodolite.angle,
+        Math.min(this.game.width * 0.65, 520)
+      );
+      this.currentRefractionDeg = radToDeg(deflectionRad);
+      const effectiveAngle = theodolite.angle + deflectionRad;
+
       hitBeacon = this.laser.update(
         dt,
         origin,
-        theodolite.angle,
+        effectiveAngle,
         theodolite.maxRange,
         bounds,
         obstacles,
@@ -279,14 +329,29 @@ export class PlayScene extends Scene {
         theodolite.elevation
       );
     } else {
+      this.currentRefractionDeg = 0;
       this.laser.state = 'standby';
       this.laser.length = 0;
       this.laser.hitBeaconId = null;
     }
 
+    this.spotlight.configure({
+      x: theodolite.x,
+      y: theodolite.y,
+    });
+    this.spotlight.update(dt);
+
+    // Update beacon visibility based on rotating spotlight cone
+    for (const beacon of beacons) {
+      beacon.visibility = beacon.activated
+        ? 1
+        : this.spotlight.getVisibilityFactor(beacon.x, beacon.y);
+    }
+
     let newlyActivated = false;
     for (const beacon of beacons) {
-      const hit = this.laser.active && hitBeacon === beacon;
+      const inLight = beacon.activated || beacon.visibility >= 0.25;
+      const hit = this.laser.active && hitBeacon === beacon && inLight;
       const elevOk = beacon.isElevationCalibrated(theodolite.elevation);
       const activated = beacon.update(dt, hit, elevOk);
       if (activated) {
@@ -323,6 +388,11 @@ export class PlayScene extends Scene {
     }
 
     this.viaduct.update(dt);
+    this.tutorial.update(dt, {
+      hasRotated: this.hasRotated,
+      hasAdjustedElevation: this.hasAdjustedElevation,
+      beacons,
+    });
     this.environment.update(dt);
     this.fog.update(dt);
     this.hud.update(dt);
@@ -335,6 +405,9 @@ export class PlayScene extends Scene {
 
     this.environment.render(ctx);
     this.level.renderTerrain(ctx, width, height);
+
+    // Rotating 360° lighthouse spotlight cone & shadow mask
+    this.spotlight.render(ctx, width, height);
 
     // Subtle sighting guide line from theodolite toward selected beacon
     if (selectedBeacon) {
@@ -437,6 +510,9 @@ export class PlayScene extends Scene {
       hitObstacleLabel: this.laser.hitObstacleLabel,
       missReason: this.laser.missReason,
       viaductCount: this.viaduct.getCount(),
+      spotlightOn: this.spotlight.enabled,
+      refractionDeg: this.currentRefractionDeg || 0,
+      refractionActive: Boolean(this.level.refractionBands && this.fog.density > 0.02),
       objectives,
       selectedBeaconId: selectedBeacon ? selectedBeacon.id : null,
       carrying: theodolite.carrying,
@@ -480,6 +556,13 @@ export class PlayScene extends Scene {
       beaconHit,
       beaconActivated,
       distance,
+    });
+
+    // Render interactive tutorial overlay & animated guidance on Level 1
+    this.tutorial.render(ctx, width, height, {
+      theodolite,
+      beacons,
+      laser: this.laser,
     });
   }
 }

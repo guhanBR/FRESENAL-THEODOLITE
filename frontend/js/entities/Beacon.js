@@ -22,6 +22,7 @@ export class Beacon {
     this.illuminated = false;
     this.calibrated = false;
     this.selected = false;
+    this.visibility = 1; // 0..1 from rotating lighthouse spotlight
     this.pulsePhase = Math.random() * Math.PI * 2;
   }
 
@@ -31,6 +32,7 @@ export class Beacon {
     this.illuminated = false;
     this.calibrated = false;
     this.selected = false;
+    this.visibility = 1;
   }
 
   isElevationCalibrated(currentElevation) {
@@ -67,6 +69,10 @@ export class Beacon {
   render(ctx) {
     ctx.save();
     ctx.translate(this.x, this.y);
+
+    // Activated beacons stay fully visible; unactivated fade with spotlight cone
+    const vis = this.activated ? 1 : Math.max(0.14, this.visibility);
+    ctx.globalAlpha = vis;
 
     const pulse = (Math.sin(this.pulsePhase) + 1) * 0.5;
     const baseColor = this.activated
@@ -140,9 +146,13 @@ export class Beacon {
     ctx.textAlign = 'center';
     ctx.fillText(this.selected ? `▸ ${this.id}` : this.id, 0, this.radius + 16);
     if (!this.activated) {
-      ctx.fillStyle = this.calibrated ? '#facc15' : '#94a3b8';
+      ctx.fillStyle = this.visibility < 0.25 ? '#64748b' : this.calibrated ? '#facc15' : '#94a3b8';
       ctx.font = '500 9px Consolas, monospace';
-      ctx.fillText(`EL ${elevSign}${this.targetElevation}°`, 0, this.radius + 27);
+      ctx.fillText(
+        this.visibility < 0.25 ? 'IN SHADOW' : `EL ${elevSign}${this.targetElevation}°`,
+        0,
+        this.radius + 27
+      );
     }
 
     ctx.restore();

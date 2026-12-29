@@ -35,6 +35,13 @@ export class HUD {
       hitObstacleLabel = null,
       missReason = null,
       viaductCount = 0,
+      refractionDeg = 0,
+      refractionActive = false,
+      hazardsEnabled = false,
+      fogDanger = 0,
+      timeRemaining = 0,
+      timeLimit = 0,
+      failed = false,
       objectives = [],
       selectedBeaconId = null,
       carrying = false,
@@ -82,6 +89,8 @@ export class HUD {
       ? `BLOCKED (${hitObstacleLabel || 'OBS'})`
       : missReason === 'elevation'
       ? 'ADJUST ELEV'
+      : refractionActive && Math.abs(refractionDeg) >= 0.4
+      ? `REFRACT ${refractionDeg >= 0 ? '+' : ''}${refractionDeg.toFixed(1)}°`
       : laserActive
       ? 'SCANNING'
       : 'IDLE';
@@ -105,6 +114,52 @@ export class HUD {
       });
     }
 
+    // Phase 14: Fog Danger Meter & Countdown Timer (top-center)
+    if (hazardsEnabled) {
+      const panelW = 248;
+      const panelX = width / 2 - panelW / 2;
+      this._drawPanel(ctx, panelX, 14, panelW, 56, 'rgba(12, 18, 28, 0.86)');
+
+      const mins = Math.floor(timeRemaining / 60);
+      const secs = Math.floor(timeRemaining % 60);
+      const timerText = timeLimit > 0 ? `${mins}:${String(secs).padStart(2, '0')}` : '--:--';
+      const urgent = timeLimit > 0 && timeRemaining <= 30;
+
+      ctx.fillStyle = urgent ? '#f87171' : '#f8fafc';
+      ctx.font = '700 12px Consolas, monospace';
+      ctx.fillText(`TIMER ${timerText}`, panelX + 12, 33);
+
+      const pct = Math.round(fogDanger * 100);
+      const dangerColor = pct >= 70 ? '#ef4444' : pct >= 40 ? '#f59e0b' : '#38bdf8';
+      ctx.fillStyle = dangerColor;
+      ctx.textAlign = 'right';
+      ctx.fillText(`FOG ${pct}%`, panelX + panelW - 12, 33);
+      ctx.textAlign = 'left';
+
+      // Danger meter bar
+      const bx = panelX + 12;
+      const by = 44;
+      const bw = panelW - 24;
+      ctx.fillStyle = 'rgba(51, 65, 85, 0.8)';
+      ctx.fillRect(bx, by, bw, 8);
+      ctx.fillStyle = dangerColor;
+      ctx.fillRect(bx, by, bw * Math.max(0.02, fogDanger), 8);
+    }
+
+    // Failure overlay when countdown timer expires
+    if (failed) {
+      ctx.fillStyle = 'rgba(8, 10, 16, 0.72)';
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#f87171';
+      ctx.font = '800 30px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('TIME EXPIRED', width / 2, height / 2 - 10);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 14px Consolas, monospace';
+      ctx.fillText('Press R to retry sector  |  ESC for Main Menu', width / 2, height / 2 + 22);
+      ctx.textAlign = 'left';
+    }
+
     // Bottom hint strip
     ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
     ctx.fillRect(0, height - 30, width, 30);
@@ -112,7 +167,7 @@ export class HUD {
     ctx.font = '500 11px Consolas, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(
-      'WASD: Move  |  Mouse/Q/E: Azimuth  |  Wheel/[/]: Elev  |  Click/Tab: Target  |  Space: Laser  |  V: Scope  |  F/R-Click: Move',
+      'WASD: Move  |  Mouse/Q/E: Azimuth  |  Wheel/[/]: Elev  |  Click/Tab: Target  |  Space: Laser  |  V: Scope  |  L: Light',
       width / 2,
       height - 11
     );
