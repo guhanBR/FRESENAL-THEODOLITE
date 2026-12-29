@@ -30,3 +30,28 @@ export function saveObservation(payload) {
     body: JSON.stringify(payload),
   });
 }
+
+// Phase 18: Player details, scores & progress
+export function upsertPlayer(username, email = null) {
+  return request('/players', {
+    method: 'POST',
+    body: JSON.stringify({ username, email }),
+  });
+}
+
+export function fetchPlayerProgress(username) {
+  return request(`/players/${encodeURIComponent(username)}/progress`);
+}
+
+export function saveGameScore(payload) {
+  return request('/scores', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchLeaderboard(levelId = null, limit = 20) {
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (levelId) query.set('levelId', String(levelId));
+  return request(`/scores?${query.toString()}`);
+}

@@ -37,6 +37,11 @@ export class PlayScene extends Scene {
     this.fogDanger = 0;
     this.timeRemaining = 0;
     this.failed = false;
+    this.gameState = 'playing'; // 'playing' | 'paused' | 'completed' | 'gameover'
+    this.score = 0;
+    this.precisionBonus = 0;
+    this.penalties = 0;
+    this.lastScoreDelta = null;
     this._unsubs = [];
   }
 
@@ -110,8 +115,11 @@ export class PlayScene extends Scene {
       if (clickedIndex !== -1) {
         const clicked = this.level.beacons[clickedIndex];
         if (!clicked.activated && clicked.visibility < 0.25) {
+          this._applyScore(-15);
+          this.penalties += 15;
           this._addRipple(clicked.x, clicked.y, '#64748b', 30);
-          this.hud.showBanner(`${clicked.id} is in shadow — wait for spotlight`, 1.4);
+          this.hud.showBanner(`${clicked.id} is in shadow (-15 pts)`, 1.4);
+          this.game.events.emit('penalty:applied', { reason: 'shadow' });
         } else {
           this.selectBeacon(clickedIndex);
         }
@@ -184,8 +192,11 @@ export class PlayScene extends Scene {
     const y = clamp(targetY, pad, this.game.height - pad - 24);
 
     if (this._pointInsideObstacle(x, y, scope.radius + 4)) {
+      this._applyScore(-20);
+      this.penalties += 20;
       this._addRipple(x, y, '#ef4444', 28);
-      this.hud.showBanner('Cannot place instrument inside an obstacle', 1.4);
+      this.hud.showBanner('Cannot place instrument inside obstacle (-20 pts)', 1.4);
+      this.game.events.emit('penalty:applied', { reason: 'obstacle' });
       return;
     }
 
@@ -209,6 +220,11 @@ export class PlayScene extends Scene {
 
   _addRipple(x, y, color, maxRadius = 40) {
     this.feedbackRipples.push({ x, y, color, radius: 6, maxRadius, alpha: 0.9 });
+  }
+
+  _applyScore(delta) {
+    this.score = Math.max(0, this.score + delta);
+    this.lastScoreDelta = { value: delta, timer: 1.4 };
   }
 
   loadLevel(index) {
@@ -241,6 +257,11 @@ export class PlayScene extends Scene {
     this.fogDanger = 0;
     this.timeRemaining = this.level.timeLimit || 0;
     this.failed = false;
+    this.gameState = 'playing';
+    this.score = 0;
+    this.precisionBonus = 0;
+    this.penalties = 0;
+    this.lastScoreDelta = null;
     this.viaduct.reset();
     this.spotlight.configure({
       x: this.level.theodolite.x,
@@ -272,6 +293,12 @@ export class PlayScene extends Scene {
     this.fogDanger = 0;
     this.timeRemaining = this.level.timeLimit || 0;
     this.failed = false;
+    this.gameState = 'playing';
+    this.game.paused = false;
+    this.score = 0;
+    this.precisionBonus = 0;
+    this.penalties = 0;
+    this.lastScoreDelta = null;
     this.viaduct.reset();
     this.spotlight.configure({
       x: this.level.theodolite.x,
@@ -314,8 +341,9 @@ export class PlayScene extends Scene {
         this.timeRemaining = Math.max(0, this.timeRemaining - dt);
         if (this.timeRemaining <= 0) {
           this.failed = true;
+          this.gameState = 'gameover';
           this.hud.showBanner('TIME EXPIRED — Press R to retry sector', 5.0);
-          this.game.events.emit('level:failed', { name: this.level.name });
+          this.game.events.emit('level:failed', { name: this.level.name, score: this.score });
         }
       }
 
@@ -337,11 +365,19 @@ export class PlayScene extends Scene {
       this.fogDanger = 0;
     }
 
-    if (this.failed) {
+    if (this.failed || this.level.completed) {
       this.environment.update(dt);
       this.fog.update(dt);
+      this.viaduct.update(dt);
       this.hud.update(dt);
+      if (this.lastScoreDelta && this.lastScoreDelta.timer > 0) {
+        this.lastScoreDelta.timer = Math.max(0, this.lastScoreDelta.timer - dt);
+      }
       return;
+    }
+
+    if (this.lastScoreDelta && this.lastScoreDelta.timer > 0) {
+      this.lastScoreDelta.timer = Math.max(0, this.lastScoreDelta.timer - dt);
     }
 
     this.player.update(dt, this.game.input, bounds, obstacles);
@@ -409,13 +445,17 @@ export class PlayScene extends Scene {
         const los = lineOfSightClear(theodolite.x, theodolite.y, beacon.x, beacon.y, obstacles);
         if (los.clear) {
           newlyActivated = true;
+          const elevErr = Math.abs(theodolite.elevation - beacon.targetElevation);
+          const bonus = elevErr <= 1.5 ? 150 : elevErr <= 2.5 ? 75 : 0;
+          this.precisionBonus += bonus;
+          this._applyScore(250 + bonus);
           this.viaduct.addSpan(
             { x: theodolite.x, y: theodolite.y },
             { x: beacon.x, y: beacon.y },
             beacon.id
           );
           this._addRipple(beacon.x, beacon.y, '#22c55e', 58);
-          this.game.events.emit('beacon:activated', { id: beacon.id });
+          this.game.events.emit('beacon:activated', { id: beacon.id, bonus });
         } else {
           this.hud.showBanner(`Connection blocked by ${los.obstacle?.label || 'obstacle'}`, 1.8);
         }
@@ -424,8 +464,11 @@ export class PlayScene extends Scene {
 
     if (newlyActivated && this.level.isComplete() && !this.level.completed) {
       this.level.completed = true;
+      this.gameState = 'completed';
+      const timeBonus = this.level.timeLimit > 0 ? Math.round(this.timeRemaining * 5) : 0;
+      if (timeBonus > 0) this._applyScore(timeBonus);
       this.hud.showBanner('All Beacons Aligned & Viaduct Complete! Press N', 4.0);
-      this.game.events.emit('level:complete', { name: this.level.name });
+      this.game.events.emit('level:complete', { name: this.level.name, score: this.score });
     }
 
     // Update feedback ripples
@@ -545,6 +588,21 @@ export class PlayScene extends Scene {
           { label: `Connect all ${beacons.length} beacon nodes`, done: this.level.isComplete() },
         ];
 
+    // Compute live laser alignment percentage against selected target beacon
+    let alignmentPct = 0;
+    if (selectedBeacon) {
+      const dxA = selectedBeacon.x - theodolite.x;
+      const dyA = selectedBeacon.y - theodolite.y;
+      const targetAz = normalizeAzimuth(radToDeg(Math.atan2(dyA, dxA)) + 90);
+      const azErrAbs = Math.abs(((targetAz - theodolite.getAzimuthDeg() + 540) % 360) - 180);
+      const elErrAbs = Math.abs(theodolite.elevation - selectedBeacon.targetElevation);
+      const azScore = clamp(1 - azErrAbs / 45, 0, 1);
+      const elScore = clamp(1 - elErrAbs / 25, 0, 1);
+      alignmentPct = Math.round((azScore * 0.6 + elScore * 0.4) * 100);
+    }
+
+    const effectiveState = this.game.paused ? 'paused' : this.gameState;
+
     this.hud.render(ctx, width, height, {
       fps: this.game.fps,
       dt: this.game.dt,
@@ -553,6 +611,12 @@ export class PlayScene extends Scene {
       elevationDeg: theodolite.elevation,
       beaconsActive: this.level.getActivatedCount(),
       beaconsTotal: beacons.length,
+      score: this.score,
+      precisionBonus: this.precisionBonus,
+      penalties: this.penalties,
+      alignmentPct,
+      fogPct: Math.round(this.fog.density * 100),
+      gameState: effectiveState,
       paused: this.game.paused,
       laserActive: this.laser.active,
       laserState: this.laser.state,
@@ -569,6 +633,7 @@ export class PlayScene extends Scene {
       timeRemaining: this.timeRemaining,
       timeLimit: this.level.timeLimit || 0,
       failed: this.failed,
+      lastScoreDelta: this.lastScoreDelta,
       objectives,
       selectedBeaconId: selectedBeacon ? selectedBeacon.id : null,
       carrying: theodolite.carrying,

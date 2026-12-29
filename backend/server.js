@@ -7,6 +7,8 @@ import { requestLogger } from './middleware/requestLogger.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 import healthRoutes from './routes/health.routes.js';
 import observationsRoutes from './routes/observations.routes.js';
+import playersRoutes from './routes/players.routes.js';
+import scoresRoutes from './routes/scores.routes.js';
 
 const app = express();
 
@@ -18,6 +20,8 @@ app.use(requestLogger);
 // API Routes
 app.use('/api/health', healthRoutes);
 app.use('/api/observations', observationsRoutes);
+app.use('/api/players', playersRoutes);
+app.use('/api/scores', scoresRoutes);
 
 // Static Frontend Files
 app.use(express.static(env.frontendDir));

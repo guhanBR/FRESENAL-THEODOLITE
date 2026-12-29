@@ -19,6 +19,8 @@ export class Laser {
     this.length = 0;
     this.pulsePhase = 0;
     this.packetOffset = 0;
+    this.particles = [];
+    this._spawnCooldown = 0;
   }
 
   update(dt, origin, angle, maxRange, bounds, obstacles = [], beacons = [], elevationDeg = 0) {
@@ -99,6 +101,39 @@ export class Laser {
     } else {
       this.state = 'scanning';
       this.missReason = 'missed';
+    }
+
+    // Update glowing laser impact & beam particles
+    this._spawnCooldown -= dt;
+    if (this._spawnCooldown <= 0 && this.length > 10 && this.particles.length < 28) {
+      this._spawnCooldown = this.state === 'blocked' ? 0.04 : this.state === 'aligned' ? 0.06 : 0.14;
+      const spreadAngle =
+        this.state === 'blocked'
+          ? this.angle + Math.PI + (Math.random() - 0.5) * 1.4
+          : Math.random() * Math.PI * 2;
+      const speed = this.state === 'blocked' ? 40 + Math.random() * 55 : 14 + Math.random() * 26;
+      this.particles.push({
+        x: this.end.x,
+        y: this.end.y,
+        vx: Math.cos(spreadAngle) * speed,
+        vy: Math.sin(spreadAngle) * speed,
+        life: 0,
+        maxLife: 0.35 + Math.random() * 0.3,
+        size: this.state === 'aligned' ? 2.8 : 2.0,
+        color: this._getPalette().spark,
+      });
+    }
+
+    for (let i = this.particles.length - 1; i >= 0; i -= 1) {
+      const p = this.particles[i];
+      p.life += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      if (p.life >= p.maxLife) {
+        this.particles.splice(i, 1);
+      }
     }
 
     return hitBeacon;
@@ -206,6 +241,17 @@ export class Laser {
         ctx.textAlign = 'left';
       }
     }
+
+    // 6. Glowing laser particles
+    for (const p of this.particles) {
+      const a = Math.max(0, 1 - p.life / p.maxLife);
+      ctx.globalAlpha = a * 0.85;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
 
     ctx.restore();
   }

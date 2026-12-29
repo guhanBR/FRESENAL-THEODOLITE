@@ -3,7 +3,9 @@ import { SoundManager } from './engine/SoundManager.js';
 import { TitleScene } from './scenes/TitleScene.js';
 import { PlayScene } from './scenes/PlayScene.js';
 import { MenuController } from './ui/MenuController.js';
+import { DashboardModal } from './ui/DashboardModal.js';
 import { fetchHealth } from './services/api.js';
+import { recordGameResult } from './services/progressStore.js';
 import { formatDMS } from './utils/angles.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -16,6 +18,8 @@ const resetBtn = document.getElementById('reset-btn');
 const nextLevelBtn = document.getElementById('next-level-btn');
 const exitMenuBtn = document.getElementById('exit-menu-btn');
 const sidebarSoundBtn = document.getElementById('sidebar-sound-btn');
+const sidebarDashboardBtn = document.getElementById('sidebar-dashboard-btn');
+const menuDashboardBtn = document.getElementById('menu-dashboard-btn');
 const healthBtn = document.getElementById('health-btn');
 
 const fogInput = document.getElementById('fog-input');
@@ -44,6 +48,22 @@ function syncSoundLabel() {
   if (menuMeta) menuMeta.textContent = sound.enabled ? 'ON' : 'OFF';
   const toggle = document.getElementById('settings-sound-toggle');
   if (toggle) toggle.checked = sound.enabled;
+}
+
+const dashboard = new DashboardModal({ sound });
+
+if (menuDashboardBtn) {
+  menuDashboardBtn.addEventListener('click', () => {
+    sound.playClick();
+    dashboard.open();
+  });
+}
+
+if (sidebarDashboardBtn) {
+  sidebarDashboardBtn.addEventListener('click', () => {
+    sound.playClick();
+    dashboard.open();
+  });
 }
 
 const menu = new MenuController({
@@ -87,9 +107,12 @@ game.events.on('engine:pause', ({ paused }) => {
   pauseBtn.textContent = paused ? 'Resume' : 'Pause';
 });
 
-game.events.on('beacon:activated', ({ id }) => {
+game.events.on('beacon:activated', ({ id, bonus }) => {
   sound.playBeaconLock();
-  systemMessage.textContent = `Beacon ${id} locked and activated.`;
+  systemMessage.textContent =
+    bonus > 0
+      ? `Beacon ${id} locked! (+250, precision bonus +${bonus})`
+      : `Beacon ${id} locked and activated (+250).`;
 });
 
 game.events.on('beacon:selected', ({ id }) => {
@@ -98,8 +121,16 @@ game.events.on('beacon:selected', ({ id }) => {
 });
 
 game.events.on('laser:toggled', ({ active }) => {
-  sound.playClick();
+  sound.playLaserToggle(active);
   systemMessage.textContent = active ? 'Laser connection active.' : 'Laser connection on standby.';
+});
+
+game.events.on('penalty:applied', ({ reason }) => {
+  sound.playPenalty();
+  systemMessage.textContent =
+    reason === 'shadow'
+      ? 'Penalty: beacon is outside spotlight illumination.'
+      : 'Penalty: cannot place instrument inside obstacle.';
 });
 
 game.events.on('theodolite:moved', ({ x, y }) => {
@@ -107,8 +138,39 @@ game.events.on('theodolite:moved', ({ x, y }) => {
   systemMessage.textContent = `Theodolite repositioned (${Math.round(x)}, ${Math.round(y)}).`;
 });
 
-game.events.on('level:complete', ({ name }) => {
-  systemMessage.textContent = `${name} cleared! All beacons aligned.`;
+game.events.on('level:complete', async ({ name, score }) => {
+  sound.playVictory();
+  const res = await recordGameResult({
+    levelId: playScene.level.id,
+    levelName: name,
+    score: score ?? playScene.score,
+    precisionBonus: playScene.precisionBonus,
+    penalties: playScene.penalties,
+    beaconsConnected: playScene.level.getActivatedCount(),
+    beaconsTotal: playScene.level.beacons.length,
+    completed: true,
+    durationSeconds:
+      playScene.level.timeLimit > 0
+        ? Math.max(0, Math.round(playScene.level.timeLimit - playScene.timeRemaining))
+        : null,
+  });
+  systemMessage.textContent = `${name} completed! Score: ${score ?? 0} (saved to ${res.storage}).`;
+});
+
+game.events.on('level:failed', async ({ name, score }) => {
+  sound.playFailure();
+  const res = await recordGameResult({
+    levelId: playScene.level.id,
+    levelName: name,
+    score: score ?? playScene.score,
+    precisionBonus: playScene.precisionBonus,
+    penalties: playScene.penalties,
+    beaconsConnected: playScene.level.getActivatedCount(),
+    beaconsTotal: playScene.level.beacons.length,
+    completed: false,
+    durationSeconds: playScene.level.timeLimit || null,
+  });
+  systemMessage.textContent = `${name} failed — time expired. Score: ${score ?? 0} (saved to ${res.storage}).`;
 });
 
 // Header telemetry sync

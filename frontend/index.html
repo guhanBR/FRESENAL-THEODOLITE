@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="./css/variables.css" />
     <link rel="stylesheet" href="./css/styles.css" />
     <link rel="stylesheet" href="./css/menu.css" />
+    <link rel="stylesheet" href="./css/dashboard.css" />
   </head>
   <body>
     <header class="topbar">
@@ -53,6 +54,10 @@
                   <button id="menu-levels-btn" type="button" class="menu-btn">
                     <span>Level Selection</span>
                     <span class="menu-btn-meta">2 Sectors</span>
+                  </button>
+                  <button id="menu-dashboard-btn" type="button" class="menu-btn">
+                    <span>Dashboard &amp; Leaderboard</span>
+                    <span class="menu-btn-meta">Ranks</span>
                   </button>
                   <button id="menu-howto-btn" type="button" class="menu-btn">
                     <span>How to Play</span>
@@ -166,8 +171,9 @@
         </div>
 
         <div class="panel-section">
-          <h2>Audio</h2>
+          <h2>Audio &amp; Progress</h2>
           <button id="sidebar-sound-btn" type="button" class="btn btn-secondary">Sound: ON</button>
+          <button id="sidebar-dashboard-btn" type="button" class="btn btn-secondary">Dashboard &amp; Ranks</button>
         </div>
 
         <div class="panel-section">
@@ -177,6 +183,71 @@
         </div>
       </aside>
     </main>
+
+    <!-- Phase 19: Player Dashboard & Leaderboard Modal -->
+    <div id="dashboard-overlay" class="dashboard-overlay is-hidden" role="dialog" aria-label="Player Dashboard and Leaderboard">
+      <div class="dashboard-card">
+        <div class="dashboard-header">
+          <div>
+            <h2>Player Dashboard &amp; Leaderboard</h2>
+            <p id="dashboard-source" class="dashboard-source">Source: checking…</p>
+          </div>
+          <button id="dashboard-close-btn" type="button" class="btn btn-secondary">Close</button>
+        </div>
+
+        <div class="dashboard-player-row">
+          <input id="dashboard-player-input" class="dashboard-input" type="text" maxlength="60" placeholder="Enter surveyor name" />
+          <button id="dashboard-save-player-btn" type="button" class="btn btn-primary">Save Player</button>
+        </div>
+
+        <div class="dashboard-stats">
+          <div class="stat-tile">
+            <div class="stat-label">Rank</div>
+            <div id="dash-rank" class="stat-value">--</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-label">Highest Score</div>
+            <div id="dash-best" class="stat-value">0</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-label">Completed Levels</div>
+            <div id="dash-cleared" class="stat-value">0 / 2</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-label">Best Time</div>
+            <div id="dash-time" class="stat-value">--:--</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="dashboard-section-title"><span>Achievements</span></div>
+          <div id="dashboard-achievements" class="achievements-grid"></div>
+        </div>
+
+        <div>
+          <div class="dashboard-section-title">
+            <span>Leaderboard</span>
+            <div class="leaderboard-filters">
+              <button type="button" class="filter-btn active" data-lb-filter="all">All</button>
+              <button type="button" class="filter-btn" data-lb-filter="1">Level 1</button>
+              <button type="button" class="filter-btn" data-lb-filter="2">Level 2</button>
+            </div>
+          </div>
+          <table class="leaderboard-table">
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Player</th>
+                <th>Sector</th>
+                <th>Score</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody id="dashboard-leaderboard-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
 
     <script type="module" src="./js/main.js"></script>
   </body>
