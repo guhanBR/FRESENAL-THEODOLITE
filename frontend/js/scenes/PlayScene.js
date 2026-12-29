@@ -33,6 +33,10 @@ export class PlayScene extends Scene {
     this.feedbackRipples = [];
     this.hasRotated = false;
     this.hasAdjustedElevation = false;
+    this.hazardPhase = 0;
+    this.fogDanger = 0;
+    this.timeRemaining = 0;
+    this.failed = false;
     this._unsubs = [];
   }
 
@@ -233,6 +237,10 @@ export class PlayScene extends Scene {
     this.feedbackRipples = [];
     this.hasRotated = false;
     this.hasAdjustedElevation = false;
+    this.hazardPhase = 0;
+    this.fogDanger = 0;
+    this.timeRemaining = this.level.timeLimit || 0;
+    this.failed = false;
     this.viaduct.reset();
     this.spotlight.configure({
       x: this.level.theodolite.x,
@@ -260,6 +268,10 @@ export class PlayScene extends Scene {
     if (this.level.beacons[0]) this.level.beacons[0].selected = true;
     this.hasRotated = false;
     this.hasAdjustedElevation = false;
+    this.hazardPhase = 0;
+    this.fogDanger = 0;
+    this.timeRemaining = this.level.timeLimit || 0;
+    this.failed = false;
     this.viaduct.reset();
     this.spotlight.configure({
       x: this.level.theodolite.x,
@@ -293,6 +305,45 @@ export class PlayScene extends Scene {
     const bounds = { width: this.game.width, height: this.game.height };
     const { theodolite, obstacles, beacons } = this.level;
 
+    // Phase 14 dynamic hazards (active only on hazard levels like Level 2)
+    let jitterRad = 0;
+    if (this.level.hazardsEnabled && !this.level.completed && !this.failed) {
+      this.hazardPhase += dt;
+
+      if (this.level.timeLimit > 0) {
+        this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+        if (this.timeRemaining <= 0) {
+          this.failed = true;
+          this.hud.showBanner('TIME EXPIRED — Press R to retry sector', 5.0);
+          this.game.events.emit('level:failed', { name: this.level.name });
+        }
+      }
+
+      // Fog surge oscillates intensity smoothly and escalates slightly over time
+      const timePressure =
+        this.level.timeLimit > 0 ? 1 - this.timeRemaining / this.level.timeLimit : 0;
+      const surge = (Math.sin(this.hazardPhase * 0.42) + 1) * 0.5;
+      this.fog.density = clamp(0.32 + surge * 0.34 + timePressure * 0.14, 0.25, 0.82);
+      this.fogDanger = clamp((this.fog.density - 0.28) / 0.54, 0, 1);
+
+      // Narrow spotlight visibility cone gently during heavy fog surges
+      this.spotlight.coneHalfAngle = clamp(0.46 - this.fogDanger * 0.16, 0.26, 0.48);
+
+      // Unstable laser alignment micro-jitter when fog danger is elevated
+      jitterRad =
+        Math.sin(this.hazardPhase * 4.7) * 0.018 * this.fogDanger +
+        Math.cos(this.hazardPhase * 7.3) * 0.01 * this.fogDanger;
+    } else if (!this.level.hazardsEnabled) {
+      this.fogDanger = 0;
+    }
+
+    if (this.failed) {
+      this.environment.update(dt);
+      this.fog.update(dt);
+      this.hud.update(dt);
+      return;
+    }
+
     this.player.update(dt, this.game.input, bounds, obstacles);
 
     if (theodolite.carrying) {
@@ -315,8 +366,8 @@ export class PlayScene extends Scene {
         theodolite.angle,
         Math.min(this.game.width * 0.65, 520)
       );
-      this.currentRefractionDeg = radToDeg(deflectionRad);
-      const effectiveAngle = theodolite.angle + deflectionRad;
+      this.currentRefractionDeg = radToDeg(deflectionRad + jitterRad);
+      const effectiveAngle = theodolite.angle + deflectionRad + jitterRad;
 
       hitBeacon = this.laser.update(
         dt,
@@ -513,6 +564,11 @@ export class PlayScene extends Scene {
       spotlightOn: this.spotlight.enabled,
       refractionDeg: this.currentRefractionDeg || 0,
       refractionActive: Boolean(this.level.refractionBands && this.fog.density > 0.02),
+      hazardsEnabled: Boolean(this.level.hazardsEnabled),
+      fogDanger: this.fogDanger,
+      timeRemaining: this.timeRemaining,
+      timeLimit: this.level.timeLimit || 0,
+      failed: this.failed,
       objectives,
       selectedBeaconId: selectedBeacon ? selectedBeacon.id : null,
       carrying: theodolite.carrying,
