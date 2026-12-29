@@ -1,43 +1,117 @@
-import { TheodoliteCanvas } from './canvas/theodoliteCanvas.js';
+import { Game } from './engine/Game.js';
+import { TitleScene } from './scenes/TitleScene.js';
+import { PlayScene } from './scenes/PlayScene.js';
 import { fetchHealth } from './services/api.js';
 import { formatDMS } from './utils/angles.js';
 
-const canvasEl = document.getElementById('theodolite-canvas');
-const azimuthInput = document.getElementById('azimuth-input');
-const elevationInput = document.getElementById('elevation-input');
-const zonesInput = document.getElementById('zones-input');
-const scaleInput = document.getElementById('scale-input');
-
-const azimuthValue = document.getElementById('azimuth-value');
-const elevationValue = document.getElementById('elevation-value');
-const zonesValue = document.getElementById('zones-value');
-const scaleValue = document.getElementById('scale-value');
+const canvas = document.getElementById('game-canvas');
+const sceneLabel = document.getElementById('scene-label');
 const readoutDms = document.getElementById('readout-dms');
+
+const playBtn = document.getElementById('play-btn');
+const pauseBtn = document.getElementById('pause-btn');
+const resetBtn = document.getElementById('reset-btn');
+const nextLevelBtn = document.getElementById('next-level-btn');
+const healthBtn = document.getElementById('health-btn');
+
+const fogInput = document.getElementById('fog-input');
+const fogValue = document.getElementById('fog-value');
+const zonesInput = document.getElementById('zones-input');
+const zonesValue = document.getElementById('zones-value');
 
 const serverStatus = document.getElementById('server-status');
 const dbStatus = document.getElementById('db-status');
 const systemMessage = document.getElementById('system-message');
 
-const resetBtn = document.getElementById('reset-btn');
-const healthBtn = document.getElementById('health-btn');
+// Initialize core 2D engine
+const game = new Game(canvas);
+const titleScene = new TitleScene();
+const playScene = new PlayScene();
 
-const viewport = new TheodoliteCanvas(canvasEl);
+game.scenes.register('title', titleScene);
+game.scenes.register('play', playScene);
+game.scenes.switchTo('title');
+game.start();
 
-function updateReadouts() {
-  const azimuth = Number.parseFloat(azimuthInput.value);
-  const elevation = Number.parseFloat(elevationInput.value);
-  const zones = Number.parseInt(zonesInput.value, 10);
-  const scale = Number.parseFloat(scaleInput.value);
+// Engine event bindings
+game.events.on('scene:changed', ({ name }) => {
+  sceneLabel.textContent = `Scene: ${name === 'play' ? 'Active Play' : 'Title'}`;
+  pauseBtn.textContent = game.paused ? 'Resume' : 'Pause';
+  if (name === 'play') {
+    fogInput.value = String(playScene.fog.density);
+    fogValue.textContent = `${Math.round(playScene.fog.density * 100)}%`;
+  }
+});
 
-  azimuthValue.textContent = `${azimuth.toFixed(1)}°`;
-  elevationValue.textContent = `${elevation.toFixed(1)}°`;
-  zonesValue.textContent = String(zones);
-  scaleValue.textContent = `${scale.toFixed(1)}×`;
+game.events.on('engine:pause', ({ paused }) => {
+  pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+});
 
-  readoutDms.textContent = `AZ ${formatDMS(azimuth, { padDeg: 3 })} | EL ${formatDMS(elevation, { signed: true, padDeg: 2 })}`;
+game.events.on('beacon:activated', ({ id }) => {
+  systemMessage.textContent = `Beacon ${id} locked and activated.`;
+});
 
-  viewport.setState({ azimuth, elevation, zones, scale });
-}
+game.events.on('level:complete', ({ name }) => {
+  systemMessage.textContent = `${name} cleared! All beacons aligned.`;
+});
+
+// Sync header telemetry at a gentle interval (decoupled from 60fps loop)
+setInterval(() => {
+  if (game.scenes.activeScene === playScene && playScene.level?.theodolite) {
+    const az = playScene.level.theodolite.getAzimuthDeg();
+    const active = playScene.level.getActivatedCount();
+    const total = playScene.level.beacons.length;
+    readoutDms.textContent = `AZ ${formatDMS(az, { padDeg: 3 })} | BEACONS ${active}/${total}`;
+  } else {
+    readoutDms.textContent = `FPS ${game.fps} | READY`;
+  }
+}, 150);
+
+// UI controls
+playBtn.addEventListener('click', () => {
+  game.paused = false;
+  pauseBtn.textContent = 'Pause';
+  game.scenes.switchTo('play', { levelIndex: playScene.levelIndex });
+});
+
+pauseBtn.addEventListener('click', () => {
+  if (game.scenes.activeScene !== playScene) return;
+  game.togglePause();
+});
+
+resetBtn.addEventListener('click', () => {
+  if (game.scenes.activeScene !== playScene) {
+    game.scenes.switchTo('play', { levelIndex: 0 });
+    return;
+  }
+  playScene.resetLevel();
+  systemMessage.textContent = 'Level reset.';
+});
+
+nextLevelBtn.addEventListener('click', () => {
+  if (game.scenes.activeScene !== playScene) {
+    game.scenes.switchTo('play', { levelIndex: 0 });
+    return;
+  }
+  playScene.nextLevel();
+  fogInput.value = String(playScene.fog.density);
+  fogValue.textContent = `${Math.round(playScene.fog.density * 100)}%`;
+});
+
+fogInput.addEventListener('input', () => {
+  const val = Number.parseFloat(fogInput.value);
+  playScene.fog.density = val;
+  titleScene.fog.density = val;
+  fogValue.textContent = `${Math.round(val * 100)}%`;
+});
+
+zonesInput.addEventListener('input', () => {
+  const val = Number.parseInt(zonesInput.value, 10);
+  zonesValue.textContent = String(val);
+  if (playScene.level?.theodolite) {
+    playScene.level.theodolite.fresnelZones = val;
+  }
+});
 
 function setBadge(el, text, variant) {
   el.textContent = text;
@@ -51,13 +125,12 @@ async function checkSystemHealth() {
   try {
     const health = await fetchHealth();
     setBadge(serverStatus, 'Server: online', 'ok');
-
     if (health.database?.connected) {
-      setBadge(dbStatus, `MySQL: connected`, 'ok');
-      systemMessage.textContent = `API healthy. Connected to MySQL database "${health.database.database}".`;
+      setBadge(dbStatus, 'MySQL: connected', 'ok');
+      systemMessage.textContent = `API healthy. Connected to MySQL "${health.database.database}".`;
     } else {
       setBadge(dbStatus, 'MySQL: standby', 'warn');
-      systemMessage.textContent = `API healthy. MySQL not connected (${health.database?.error || 'unavailable'}). Configure .env and run backend/sql/schema.sql when ready.`;
+      systemMessage.textContent = `API healthy. MySQL standby (${health.database?.error || 'unavailable'}).`;
     }
   } catch (error) {
     setBadge(serverStatus, 'Server: offline', 'err');
@@ -66,20 +139,5 @@ async function checkSystemHealth() {
   }
 }
 
-[azimuthInput, elevationInput, zonesInput, scaleInput].forEach((input) => {
-  input.addEventListener('input', updateReadouts);
-});
-
-resetBtn.addEventListener('click', () => {
-  azimuthInput.value = '0';
-  elevationInput.value = '0';
-  zonesInput.value = '6';
-  scaleInput.value = '1';
-  updateReadouts();
-  systemMessage.textContent = 'Instrument zeroed.';
-});
-
 healthBtn.addEventListener('click', checkSystemHealth);
-
-updateReadouts();
 checkSystemHealth();

@@ -14,7 +14,7 @@
         <span class="brand-mark" aria-hidden="true"></span>
         <div>
           <h1>Fresenal Theodolite</h1>
-          <p class="subtitle">Optical Alignment &amp; Fresnel Zone Workspace</p>
+          <p class="subtitle">2D Optical Alignment Engine &amp; Fresnel Zone Simulation</p>
         </div>
       </div>
       <div class="status-group">
@@ -24,55 +24,57 @@
     </header>
 
     <main class="workspace">
-      <section class="viewport-card" aria-label="Theodolite Canvas Viewport">
+      <section class="viewport-card" aria-label="2D Game Engine Canvas Viewport">
         <div class="viewport-header">
-          <span>Reticle &amp; Fresnel Rings (HTML5 Canvas)</span>
-          <span id="readout-dms" class="mono">AZ 000° 00' 00" &nbsp;|&nbsp; EL +00° 00' 00"</span>
+          <span id="scene-label">Scene: Title</span>
+          <span id="readout-dms" class="mono">AZ 000° 00' 00" &nbsp;|&nbsp; BEACONS 0/0</span>
         </div>
         <div class="canvas-wrap">
-          <canvas id="theodolite-canvas" width="900" height="540"></canvas>
+          <canvas id="game-canvas" width="960" height="560"></canvas>
         </div>
       </section>
 
-      <aside class="control-panel" aria-label="Instrument Controls">
+      <aside class="control-panel" aria-label="Engine Controls">
         <div class="panel-section">
-          <h2>Orientation</h2>
-          <label class="control-row" for="azimuth-input">
-            <span>Azimuth (°)</span>
-            <span id="azimuth-value" class="mono">0.0°</span>
-          </label>
-          <input id="azimuth-input" type="range" min="0" max="360" step="0.5" value="0" />
-
-          <label class="control-row" for="elevation-input">
-            <span>Elevation (°)</span>
-            <span id="elevation-value" class="mono">0.0°</span>
-          </label>
-          <input id="elevation-input" type="range" min="-90" max="90" step="0.5" value="0" />
+          <h2>Scene &amp; Loop</h2>
+          <div class="actions">
+            <button id="play-btn" type="button" class="btn btn-primary">Play</button>
+            <button id="pause-btn" type="button" class="btn btn-secondary">Pause</button>
+          </div>
+          <div class="actions">
+            <button id="reset-btn" type="button" class="btn btn-secondary">Reset Level</button>
+            <button id="next-level-btn" type="button" class="btn btn-secondary">Next Sector</button>
+          </div>
         </div>
 
         <div class="panel-section">
-          <h2>Fresnel Overlay</h2>
+          <h2>Atmosphere &amp; Optics</h2>
+          <label class="control-row" for="fog-input">
+            <span>Fog Density</span>
+            <span id="fog-value" class="mono">28%</span>
+          </label>
+          <input id="fog-input" type="range" min="0" max="0.85" step="0.01" value="0.28" />
+
           <label class="control-row" for="zones-input">
-            <span>Zone Rings</span>
-            <span id="zones-value" class="mono">6</span>
+            <span>Fresnel Rings</span>
+            <span id="zones-value" class="mono">5</span>
           </label>
-          <input id="zones-input" type="range" min="1" max="12" step="1" value="6" />
-
-          <label class="control-row" for="scale-input">
-            <span>Aperture Scale</span>
-            <span id="scale-value" class="mono">1.0×</span>
-          </label>
-          <input id="scale-input" type="range" min="0.5" max="2" step="0.1" value="1" />
-        </div>
-
-        <div class="panel-section actions">
-          <button id="reset-btn" type="button" class="btn btn-secondary">Zero Instrument</button>
-          <button id="health-btn" type="button" class="btn btn-primary">Check API &amp; DB</button>
+          <input id="zones-input" type="range" min="1" max="10" step="1" value="5" />
         </div>
 
         <div class="panel-section">
-          <h2>System Log</h2>
-          <p id="system-message" class="system-message mono">Workspace initialized.</p>
+          <h2>Controls</h2>
+          <p class="system-message mono">
+            WASD / Arrows: Move Player<br />
+            Mouse or Q/E: Aim Theodolite<br />
+            P: Pause &nbsp;|&nbsp; R: Reset &nbsp;|&nbsp; N: Next Sector
+          </p>
+        </div>
+
+        <div class="panel-section">
+          <h2>Backend</h2>
+          <button id="health-btn" type="button" class="btn btn-primary">Check API &amp; DB</button>
+          <p id="system-message" class="system-message mono">Engine initialized.</p>
         </div>
       </aside>
     </main>

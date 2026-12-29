@@ -1,0 +1,106 @@
+import { clamp } from '../utils/angles.js';
+
+export class Beacon {
+  constructor({ id = 'B-01', x = 600, y = 220, radius = 18, chargeTime = 1.1 } = {}) {
+    this.id = id;
+    this.x = x;
+    this.y = y;
+    this.radius = radius;
+    this.chargeTime = chargeTime;
+    this.charge = 0; // 0..1
+    this.activated = false;
+    this.illuminated = false;
+    this.pulsePhase = Math.random() * Math.PI * 2;
+  }
+
+  reset() {
+    this.charge = 0;
+    this.activated = false;
+    this.illuminated = false;
+  }
+
+  update(dt, isHitByLaser) {
+    this.pulsePhase += dt * (this.activated ? 3.2 : 2.0);
+    this.illuminated = isHitByLaser;
+
+    if (this.activated) return false;
+
+    if (isHitByLaser) {
+      this.charge = clamp(this.charge + dt / this.chargeTime, 0, 1);
+      if (this.charge >= 1) {
+        this.activated = true;
+        return true; // Newly activated
+      }
+    } else {
+      this.charge = clamp(this.charge - dt * 0.35, 0, 1);
+    }
+
+    return false;
+  }
+
+  render(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    const pulse = (Math.sin(this.pulsePhase) + 1) * 0.5;
+    const baseColor = this.activated ? '#22c55e' : this.illuminated ? '#facc15' : '#f97316';
+    const glowAlpha = this.activated ? 0.25 + pulse * 0.18 : this.illuminated ? 0.35 : 0.12 + pulse * 0.12;
+
+    // Outer signal ring
+    const ringRadius = this.radius + 8 + pulse * 14;
+    ctx.beginPath();
+    ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
+    ctx.strokeStyle = this._hexWithAlpha(baseColor, glowAlpha);
+    ctx.lineWidth = this.activated ? 2 : 1.4;
+    ctx.stroke();
+
+    // Soft glow
+    const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, this.radius * 2.2);
+    grad.addColorStop(0, this._hexWithAlpha(baseColor, glowAlpha + 0.15));
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Beacon body
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#0f172a';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = baseColor;
+    ctx.stroke();
+
+    // Charge arc
+    if (this.charge > 0 && !this.activated) {
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.charge);
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+    // Center crystal
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = baseColor;
+    ctx.fill();
+
+    // Label
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '600 10px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(this.id, 0, this.radius + 16);
+
+    ctx.restore();
+  }
+
+  _hexWithAlpha(hex, alpha) {
+    const clean = hex.replace('#', '');
+    const r = Number.parseInt(clean.slice(0, 2), 16);
+    const g = Number.parseInt(clean.slice(2, 4), 16);
+    const b = Number.parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+  }
+}

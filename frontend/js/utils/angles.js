@@ -3,6 +3,24 @@ export function normalizeAzimuth(deg) {
   return mod < 0 ? mod + 360 : mod;
 }
 
+export function degToRad(deg) {
+  return (deg * Math.PI) / 180;
+}
+
+export function radToDeg(rad) {
+  return (rad * 180) / Math.PI;
+}
+
+export function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function lerpAngle(current, target, factor) {
+  let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * factor;
+}
+
 export function formatDMS(value, { signed = false, padDeg = 3 } = {}) {
   const sign = value < 0 ? '-' : signed ? '+' : '';
   const abs = Math.abs(value);
