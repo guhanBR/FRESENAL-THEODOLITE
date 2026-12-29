@@ -1,6 +1,8 @@
 import { Game } from './engine/Game.js';
+import { SoundManager } from './engine/SoundManager.js';
 import { TitleScene } from './scenes/TitleScene.js';
 import { PlayScene } from './scenes/PlayScene.js';
+import { MenuController } from './ui/MenuController.js';
 import { fetchHealth } from './services/api.js';
 import { formatDMS } from './utils/angles.js';
 
@@ -12,6 +14,8 @@ const playBtn = document.getElementById('play-btn');
 const pauseBtn = document.getElementById('pause-btn');
 const resetBtn = document.getElementById('reset-btn');
 const nextLevelBtn = document.getElementById('next-level-btn');
+const exitMenuBtn = document.getElementById('exit-menu-btn');
+const sidebarSoundBtn = document.getElementById('sidebar-sound-btn');
 const healthBtn = document.getElementById('health-btn');
 
 const fogInput = document.getElementById('fog-input');
@@ -23,7 +27,8 @@ const serverStatus = document.getElementById('server-status');
 const dbStatus = document.getElementById('db-status');
 const systemMessage = document.getElementById('system-message');
 
-// Initialize core 2D engine
+// Core systems
+const sound = new SoundManager();
 const game = new Game(canvas);
 const titleScene = new TitleScene();
 const playScene = new PlayScene();
@@ -33,14 +38,49 @@ game.scenes.register('play', playScene);
 game.scenes.switchTo('title');
 game.start();
 
-// Engine event bindings
+function syncSoundLabel() {
+  sidebarSoundBtn.textContent = `Sound: ${sound.enabled ? 'ON' : 'OFF'}`;
+  const menuMeta = document.getElementById('menu-sound-meta');
+  if (menuMeta) menuMeta.textContent = sound.enabled ? 'ON' : 'OFF';
+  const toggle = document.getElementById('settings-sound-toggle');
+  if (toggle) toggle.checked = sound.enabled;
+}
+
+const menu = new MenuController({
+  game,
+  playScene,
+  titleScene,
+  sound,
+  onStateChange(type, payload) {
+    if (type === 'fog') {
+      fogInput.value = String(payload);
+      fogValue.textContent = `${Math.round(payload * 100)}%`;
+    }
+    syncSoundLabel();
+  },
+});
+
+// Engine events
 game.events.on('scene:changed', ({ name }) => {
-  sceneLabel.textContent = `Scene: ${name === 'play' ? 'Active Play' : 'Title'}`;
+  const isPlay = name === 'play';
+  sceneLabel.textContent = `Scene: ${isPlay ? 'Active Play' : 'Main Menu'}`;
   pauseBtn.textContent = game.paused ? 'Resume' : 'Pause';
-  if (name === 'play') {
+  menu.setVisible(!isPlay);
+
+  if (isPlay) {
     fogInput.value = String(playScene.fog.density);
     fogValue.textContent = `${Math.round(playScene.fog.density * 100)}%`;
+    const settingsFog = document.getElementById('settings-fog-input');
+    const settingsFogVal = document.getElementById('settings-fog-value');
+    if (settingsFog) settingsFog.value = String(playScene.fog.density);
+    if (settingsFogVal) settingsFogVal.textContent = `${Math.round(playScene.fog.density * 100)}%`;
   }
+});
+
+game.events.on('menu:startRequest', () => {
+  sound.startAmbience();
+  sound.playClick();
+  menu.startLevel(playScene.levelIndex);
 });
 
 game.events.on('engine:pause', ({ paused }) => {
@@ -48,6 +88,7 @@ game.events.on('engine:pause', ({ paused }) => {
 });
 
 game.events.on('beacon:activated', ({ id }) => {
+  sound.playBeaconLock();
   systemMessage.textContent = `Beacon ${id} locked and activated.`;
 });
 
@@ -55,7 +96,7 @@ game.events.on('level:complete', ({ name }) => {
   systemMessage.textContent = `${name} cleared! All beacons aligned.`;
 });
 
-// Sync header telemetry at a gentle interval (decoupled from 60fps loop)
+// Header telemetry sync
 setInterval(() => {
   if (game.scenes.activeScene === playScene && playScene.level?.theodolite) {
     const az = playScene.level.theodolite.getAzimuthDeg();
@@ -67,21 +108,23 @@ setInterval(() => {
   }
 }, 150);
 
-// UI controls
+// Sidebar controls
 playBtn.addEventListener('click', () => {
-  game.paused = false;
-  pauseBtn.textContent = 'Pause';
-  game.scenes.switchTo('play', { levelIndex: playScene.levelIndex });
+  sound.startAmbience();
+  sound.playClick();
+  menu.startLevel(playScene.levelIndex);
 });
 
 pauseBtn.addEventListener('click', () => {
   if (game.scenes.activeScene !== playScene) return;
+  sound.playClick();
   game.togglePause();
 });
 
 resetBtn.addEventListener('click', () => {
+  sound.playClick();
   if (game.scenes.activeScene !== playScene) {
-    game.scenes.switchTo('play', { levelIndex: 0 });
+    menu.startLevel(0);
     return;
   }
   playScene.resetLevel();
@@ -89,8 +132,9 @@ resetBtn.addEventListener('click', () => {
 });
 
 nextLevelBtn.addEventListener('click', () => {
+  sound.playClick();
   if (game.scenes.activeScene !== playScene) {
-    game.scenes.switchTo('play', { levelIndex: 0 });
+    menu.startLevel(0);
     return;
   }
   playScene.nextLevel();
@@ -98,11 +142,27 @@ nextLevelBtn.addEventListener('click', () => {
   fogValue.textContent = `${Math.round(playScene.fog.density * 100)}%`;
 });
 
+exitMenuBtn.addEventListener('click', () => {
+  sound.playClick();
+  menu.exitToMenu();
+  systemMessage.textContent = 'Returned to main menu.';
+});
+
+sidebarSoundBtn.addEventListener('click', () => {
+  sound.startAmbience();
+  sound.toggle();
+  syncSoundLabel();
+});
+
 fogInput.addEventListener('input', () => {
   const val = Number.parseFloat(fogInput.value);
   playScene.fog.density = val;
-  titleScene.fog.density = val;
+  titleScene.fog.density = val * 0.85;
   fogValue.textContent = `${Math.round(val * 100)}%`;
+  const settingsFog = document.getElementById('settings-fog-input');
+  const settingsFogVal = document.getElementById('settings-fog-value');
+  if (settingsFog) settingsFog.value = String(val);
+  if (settingsFogVal) settingsFogVal.textContent = `${Math.round(val * 100)}%`;
 });
 
 zonesInput.addEventListener('input', () => {
@@ -140,4 +200,5 @@ async function checkSystemHealth() {
 }
 
 healthBtn.addEventListener('click', checkSystemHealth);
+syncSoundLabel();
 checkSystemHealth();

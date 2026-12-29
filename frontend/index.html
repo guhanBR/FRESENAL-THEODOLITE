@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="./css/reset.css" />
     <link rel="stylesheet" href="./css/variables.css" />
     <link rel="stylesheet" href="./css/styles.css" />
+    <link rel="stylesheet" href="./css/menu.css" />
   </head>
   <body>
     <header class="topbar">
@@ -14,7 +15,7 @@
         <span class="brand-mark" aria-hidden="true"></span>
         <div>
           <h1>Fresenal Theodolite</h1>
-          <p class="subtitle">2D Optical Alignment Engine &amp; Fresnel Zone Simulation</p>
+          <p class="subtitle">2D Optical Alignment Engine &amp; Coastal Lighthouse Simulation</p>
         </div>
       </div>
       <div class="status-group">
@@ -26,17 +27,117 @@
     <main class="workspace">
       <section class="viewport-card" aria-label="2D Game Engine Canvas Viewport">
         <div class="viewport-header">
-          <span id="scene-label">Scene: Title</span>
-          <span id="readout-dms" class="mono">AZ 000° 00' 00" &nbsp;|&nbsp; BEACONS 0/0</span>
+          <span id="scene-label">Scene: Main Menu</span>
+          <span id="readout-dms" class="mono">FPS 60 &nbsp;|&nbsp; READY</span>
         </div>
+
         <div class="canvas-wrap">
           <canvas id="game-canvas" width="960" height="560"></canvas>
+
+          <!-- Main Menu Overlay -->
+          <div id="menu-overlay" class="menu-overlay" role="dialog" aria-label="Main Menu">
+            <div class="menu-shell">
+              <!-- Main View -->
+              <div id="menu-view-main" class="menu-view">
+                <span class="menu-kicker">Coastal Optical Station</span>
+                <h2 class="menu-title">Fresenal<br />Theodolite</h2>
+                <p class="menu-subtitle">
+                  Sweep the Fresnel lens beam through coastal fog, align the instrument, and ignite every beacon.
+                </p>
+
+                <nav class="menu-nav" aria-label="Main Menu Options">
+                  <button id="menu-start-btn" type="button" class="menu-btn menu-btn-primary">
+                    <span>Start Game</span>
+                    <span class="menu-btn-meta">ENTER ▸</span>
+                  </button>
+                  <button id="menu-levels-btn" type="button" class="menu-btn">
+                    <span>Level Selection</span>
+                    <span class="menu-btn-meta">2 Sectors</span>
+                  </button>
+                  <button id="menu-howto-btn" type="button" class="menu-btn">
+                    <span>How to Play</span>
+                    <span class="menu-btn-meta">Guide</span>
+                  </button>
+                  <button id="menu-settings-btn" type="button" class="menu-btn">
+                    <span>Settings</span>
+                    <span class="menu-btn-meta">Options</span>
+                  </button>
+                  <button id="menu-sound-btn" type="button" class="menu-btn">
+                    <span>Sound Control</span>
+                    <span id="menu-sound-meta" class="menu-btn-meta">ON</span>
+                  </button>
+                  <button id="menu-exit-btn" type="button" class="menu-btn">
+                    <span>Exit to Menu</span>
+                    <span class="menu-btn-meta">ESC</span>
+                  </button>
+                </nav>
+                <p id="menu-toast" class="menu-toast" aria-live="polite"></p>
+              </div>
+
+              <!-- Level Selection View -->
+              <div id="menu-view-levels" class="menu-view menu-panel is-hidden">
+                <h3>Level Selection</h3>
+                <p class="menu-subtitle">Choose a coastal sector to deploy your theodolite.</p>
+                <div id="level-grid" class="level-grid"></div>
+                <button type="button" class="menu-btn" data-menu-back>
+                  <span>← Back to Menu</span>
+                  <span class="menu-btn-meta">Main</span>
+                </button>
+              </div>
+
+              <!-- How to Play View -->
+              <div id="menu-view-howto" class="menu-view menu-panel is-hidden">
+                <h3>How to Play</h3>
+                <ul class="howto-list">
+                  <li><strong>WASD / Arrows</strong> — Move the surveyor around obstacles.</li>
+                  <li><strong>Mouse / Q &amp; E</strong> — Rotate the Fresnel theodolite beam.</li>
+                  <li><strong>Hold Beam</strong> — Charge each coastal beacon to lock and activate it.</li>
+                  <li><strong>P</strong> — Pause or resume the active simulation.</li>
+                  <li><strong>R / N</strong> — Reset the current sector or jump to the next sector.</li>
+                  <li><strong>ESC</strong> — Exit back to the Main Menu at any time.</li>
+                </ul>
+                <button type="button" class="menu-btn" data-menu-back>
+                  <span>← Back to Menu</span>
+                  <span class="menu-btn-meta">Main</span>
+                </button>
+              </div>
+
+              <!-- Settings View -->
+              <div id="menu-view-settings" class="menu-view menu-panel is-hidden">
+                <h3>Settings</h3>
+                <label class="setting-row setting-row-inline" for="settings-sound-toggle">
+                  <span>Sound Effects &amp; Ocean Ambience</span>
+                  <input id="settings-sound-toggle" class="toggle-switch" type="checkbox" checked />
+                </label>
+
+                <label class="setting-row" for="settings-volume-input">
+                  <span>Master Volume <strong id="settings-volume-value" class="mono">45%</strong></span>
+                  <input id="settings-volume-input" type="range" min="0" max="1" step="0.05" value="0.45" />
+                </label>
+
+                <label class="setting-row" for="settings-fog-input">
+                  <span>Coastal Fog Density <strong id="settings-fog-value" class="mono">28%</strong></span>
+                  <input id="settings-fog-input" type="range" min="0" max="0.85" step="0.01" value="0.28" />
+                </label>
+
+                <label class="setting-row setting-row-inline" for="settings-debug-toggle">
+                  <span>Show FPS &amp; Delta Time HUD</span>
+                  <input id="settings-debug-toggle" class="toggle-switch" type="checkbox" checked />
+                </label>
+
+                <button type="button" class="menu-btn" data-menu-back>
+                  <span>← Back to Menu</span>
+                  <span class="menu-btn-meta">Main</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
       <aside class="control-panel" aria-label="Engine Controls">
         <div class="panel-section">
-          <h2>Scene &amp; Loop</h2>
+          <h2>Navigation</h2>
           <div class="actions">
             <button id="play-btn" type="button" class="btn btn-primary">Play</button>
             <button id="pause-btn" type="button" class="btn btn-secondary">Pause</button>
@@ -45,6 +146,7 @@
             <button id="reset-btn" type="button" class="btn btn-secondary">Reset Level</button>
             <button id="next-level-btn" type="button" class="btn btn-secondary">Next Sector</button>
           </div>
+          <button id="exit-menu-btn" type="button" class="btn btn-secondary">Exit to Menu</button>
         </div>
 
         <div class="panel-section">
@@ -63,12 +165,8 @@
         </div>
 
         <div class="panel-section">
-          <h2>Controls</h2>
-          <p class="system-message mono">
-            WASD / Arrows: Move Player<br />
-            Mouse or Q/E: Aim Theodolite<br />
-            P: Pause &nbsp;|&nbsp; R: Reset &nbsp;|&nbsp; N: Next Sector
-          </p>
+          <h2>Audio</h2>
+          <button id="sidebar-sound-btn" type="button" class="btn btn-secondary">Sound: ON</button>
         </div>
 
         <div class="panel-section">
