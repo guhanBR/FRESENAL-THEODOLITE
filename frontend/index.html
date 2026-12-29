@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fresenal Theodolite</title>
+    <link rel="stylesheet" href="./css/reset.css" />
+    <link rel="stylesheet" href="./css/variables.css" />
+    <link rel="stylesheet" href="./css/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <h1>Fresenal Theodolite</h1>
+          <p class="subtitle">Optical Alignment &amp; Fresnel Zone Workspace</p>
+        </div>
+      </div>
+      <div class="status-group">
+        <span id="server-status" class="status-badge status-pending">Server: checking…</span>
+        <span id="db-status" class="status-badge status-pending">MySQL: checking…</span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="viewport-card" aria-label="Theodolite Canvas Viewport">
+        <div class="viewport-header">
+          <span>Reticle &amp; Fresnel Rings (HTML5 Canvas)</span>
+          <span id="readout-dms" class="mono">AZ 000° 00' 00" &nbsp;|&nbsp; EL +00° 00' 00"</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="theodolite-canvas" width="900" height="540"></canvas>
+        </div>
+      </section>
+
+      <aside class="control-panel" aria-label="Instrument Controls">
+        <div class="panel-section">
+          <h2>Orientation</h2>
+          <label class="control-row" for="azimuth-input">
+            <span>Azimuth (°)</span>
+            <span id="azimuth-value" class="mono">0.0°</span>
+          </label>
+          <input id="azimuth-input" type="range" min="0" max="360" step="0.5" value="0" />
+
+          <label class="control-row" for="elevation-input">
+            <span>Elevation (°)</span>
+            <span id="elevation-value" class="mono">0.0°</span>
+          </label>
+          <input id="elevation-input" type="range" min="-90" max="90" step="0.5" value="0" />
+        </div>
+
+        <div class="panel-section">
+          <h2>Fresnel Overlay</h2>
+          <label class="control-row" for="zones-input">
+            <span>Zone Rings</span>
+            <span id="zones-value" class="mono">6</span>
+          </label>
+          <input id="zones-input" type="range" min="1" max="12" step="1" value="6" />
+
+          <label class="control-row" for="scale-input">
+            <span>Aperture Scale</span>
+            <span id="scale-value" class="mono">1.0×</span>
+          </label>
+          <input id="scale-input" type="range" min="0.5" max="2" step="0.1" value="1" />
+        </div>
+
+        <div class="panel-section actions">
+          <button id="reset-btn" type="button" class="btn btn-secondary">Zero Instrument</button>
+          <button id="health-btn" type="button" class="btn btn-primary">Check API &amp; DB</button>
+        </div>
+
+        <div class="panel-section">
+          <h2>System Log</h2>
+          <p id="system-message" class="system-message mono">Workspace initialized.</p>
+        </div>
+      </aside>
+    </main>
+
+    <script type="module" src="./js/main.js"></script>
+  </body>
+</html>

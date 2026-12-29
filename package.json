@@ -1,0 +1,30 @@
+{
+  "name": "fresenal-theodolite",
+  "version": "1.0.0",
+  "description": "Fresenal Theodolite web application using HTML5, CSS3, ES6 JavaScript, Canvas API, Node.js, Express.js, and MySQL.",
+  "type": "module",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "dev": "nodemon backend/server.js",
+    "check": "node --check backend/server.js"
+  },
+  "keywords": [
+    "fresnel",
+    "theodolite",
+    "canvas",
+    "express",
+    "mysql",
+    "surveying"
+  ],
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mysql2": "^3.12.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}
