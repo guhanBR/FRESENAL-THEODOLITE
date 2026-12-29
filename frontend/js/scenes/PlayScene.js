@@ -3,9 +3,10 @@ import { Player } from '../entities/Player.js';
 import { Laser } from '../entities/Laser.js';
 import { Fog } from '../entities/Fog.js';
 import { HUD } from '../entities/HUD.js';
+import { TransitScope } from '../entities/TransitScope.js';
 import { CoastalEnvironment } from '../world/CoastalEnvironment.js';
 import { createDefaultLevels } from '../world/Level.js';
-import { clamp } from '../utils/angles.js';
+import { clamp, normalizeAzimuth, radToDeg } from '../utils/angles.js';
 
 export class PlayScene extends Scene {
   constructor() {
@@ -19,6 +20,7 @@ export class PlayScene extends Scene {
     this.laser = new Laser();
     this.fog = new Fog();
     this.hud = new HUD();
+    this.scope = new TransitScope();
 
     this.selectedBeaconIndex = 0;
     this.feedbackRipples = [];
@@ -54,6 +56,11 @@ export class PlayScene extends Scene {
       this.toggleLaser();
     } else if (code === 'KeyF') {
       this.toggleCarryTheodolite();
+    } else if (code === 'KeyV') {
+      this.scope.toggle();
+    } else if (code === 'KeyC') {
+      this.level.theodolite.setElevation(0);
+      this.hud.showBanner('Elevation Leveled to 0.0°', 1.0);
     } else if (code === 'Tab') {
       this.selectNextBeacon();
     } else if (code.startsWith('Digit')) {
@@ -263,7 +270,9 @@ export class PlayScene extends Scene {
 
     let newlyActivated = false;
     for (const beacon of beacons) {
-      const activated = beacon.update(dt, this.laser.active && hitBeacon === beacon);
+      const hit = this.laser.active && hitBeacon === beacon;
+      const elevOk = beacon.isElevationCalibrated(theodolite.elevation);
+      const activated = beacon.update(dt, hit, elevOk);
       if (activated) {
         newlyActivated = true;
         this._addRipple(beacon.x, beacon.y, '#22c55e', 58);
@@ -379,6 +388,46 @@ export class PlayScene extends Scene {
       laserHit: this.laser.hitBeaconId,
       selectedBeaconId: selectedBeacon ? selectedBeacon.id : null,
       carrying: theodolite.carrying,
+    });
+
+    // Render optical Transit Scope calibration overlay
+    const azDeg = theodolite.getAzimuthDeg();
+    let targetAzDeg = null;
+    let targetElDeg = null;
+    let azError = 0;
+    let elError = 0;
+    let distance = 0;
+    let aligned = false;
+    let beaconHit = false;
+    let beaconActivated = false;
+
+    if (selectedBeacon) {
+      const dx = selectedBeacon.x - theodolite.x;
+      const dy = selectedBeacon.y - theodolite.y;
+      distance = Math.hypot(dx, dy);
+      targetAzDeg = normalizeAzimuth(radToDeg(Math.atan2(dy, dx)) + 90);
+      targetElDeg = selectedBeacon.targetElevation;
+
+      // Signed shortest angular difference (-180..180)
+      azError = ((targetAzDeg - azDeg + 540) % 360) - 180;
+      elError = theodolite.elevation - targetElDeg;
+      beaconHit = this.laser.active && this.laser.hitBeaconId === selectedBeacon.id;
+      beaconActivated = selectedBeacon.activated;
+      aligned = beaconHit && selectedBeacon.isElevationCalibrated(theodolite.elevation);
+    }
+
+    this.scope.render(ctx, width, height, {
+      azimuthDeg: azDeg,
+      elevationDeg: theodolite.elevation,
+      targetAzimuthDeg: targetAzDeg,
+      targetElevationDeg: targetElDeg,
+      azError,
+      elError,
+      targetId: selectedBeacon ? selectedBeacon.id : null,
+      aligned,
+      beaconHit,
+      beaconActivated,
+      distance,
     });
   }
 }

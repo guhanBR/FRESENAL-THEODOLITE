@@ -34,6 +34,8 @@ export class Level {
           y: b.y * height,
           radius: b.radius ?? 18,
           chargeTime: b.chargeTime ?? 1.0,
+          targetElevation: b.targetElevation ?? 0,
+          elevationTolerance: b.elevationTolerance ?? 4.0,
         })
     );
 
@@ -123,9 +125,9 @@ export function createDefaultLevels() {
         { x: 0.58, y: 0.62, w: 0.12, h: 0.08, label: 'RIDGE' },
       ],
       beacons: [
-        { id: 'B-01', x: 0.72, y: 0.24 },
-        { id: 'B-02', x: 0.82, y: 0.52 },
-        { id: 'B-03', x: 0.68, y: 0.78 },
+        { id: 'B-01', x: 0.72, y: 0.24, targetElevation: 12 },
+        { id: 'B-02', x: 0.82, y: 0.52, targetElevation: -6 },
+        { id: 'B-03', x: 0.68, y: 0.78, targetElevation: 18 },
       ],
     }),
     new Level({
@@ -140,10 +142,10 @@ export function createDefaultLevels() {
         { x: 0.7, y: 0.22, w: 0.06, h: 0.16, label: 'ROCK' },
       ],
       beacons: [
-        { id: 'B-01', x: 0.28, y: 0.24 },
-        { id: 'B-02', x: 0.62, y: 0.22 },
-        { id: 'B-03', x: 0.84, y: 0.48 },
-        { id: 'B-04', x: 0.78, y: 0.78 },
+        { id: 'B-01', x: 0.28, y: 0.24, targetElevation: 22 },
+        { id: 'B-02', x: 0.62, y: 0.22, targetElevation: 8 },
+        { id: 'B-03', x: 0.84, y: 0.48, targetElevation: -12 },
+        { id: 'B-04', x: 0.78, y: 0.78, targetElevation: -20 },
       ],
     }),
   ];

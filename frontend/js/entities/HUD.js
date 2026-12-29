@@ -75,7 +75,7 @@ export class HUD {
     ctx.font = '500 11px Consolas, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(
-      'WASD: Move  |  Mouse/Q/E: Rotate  |  Wheel/[/]: Elev  |  Click/Tab: Select Beacon  |  Space: Laser  |  F/R-Click: Move Scope',
+      'WASD: Move  |  Mouse/Q/E: Azimuth  |  Wheel/[/]: Elev  |  Click/Tab: Target  |  Space: Laser  |  V: Scope  |  F/R-Click: Move',
       width / 2,
       height - 11
     );
